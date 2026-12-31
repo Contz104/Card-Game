@@ -67,34 +67,6 @@
           "timestamp": { ".validate": "newData.isNumber()" }
         }
       }
-    },
-
-    "sessions": {
-      "$sessionId": {
-        ".read": false,
-        ".write": false
-      }
-    },
-
-    "roomCodes": {
-      "$roomCode": {
-        ".read": false,
-        ".write": false
-      }
-    },
-
-    "games": {
-      "$gameId": {
-        ".read": false,
-        ".write": false
-      }
-    },
-
-    "matchHistory": {
-      "$sessionId": {
-        ".read": false,
-        ".write": false
-      }
     }
   }
 }

@@ -36,6 +36,7 @@ export class GameService {
     apiBaseUrl = null,
     sessionManager,
     roomService,
+    sparkAdapter = null,
     eventBus = null,
     logger = null,
     fetchImpl = typeof globalThis !== 'undefined' ? globalThis.fetch?.bind(globalThis) : null,
@@ -44,9 +45,11 @@ export class GameService {
       : null,
   } = {}) {
     const env = readRawEnv();
+    this._explicitApiBaseUrl = apiBaseUrl !== null || Boolean(String(env.VITE_ROOM_API_URL || '').trim());
     this._apiBaseUrl = apiBaseUrl !== null ? apiBaseUrl : String(env.VITE_ROOM_API_URL || '').replace(/\/+$/, '');
     this._sessions = sessionManager;
     this._rooms = roomService;
+    this._spark = sparkAdapter;
     this._eventBus = eventBus;
     this._logger = logger;
     this._fetch = fetchImpl;
@@ -60,10 +63,15 @@ export class GameService {
     this._submitting = false;
     this._streamConnected = false;
     this._eventSource = null;
+    this._sparkUnsub = null;
     this._seenEventIds = new Set();
     this._lastTurnNotifiedKey = null;
     this._lastFinishedGameId = null;
     this._lastMatchResult = null;
+  }
+
+  _useSpark() {
+    return Boolean(!this._explicitApiBaseUrl && this._spark?.isAvailable?.());
   }
 
   getLastMatchResult() {
@@ -191,6 +199,38 @@ export class GameService {
       });
     }
 
+    if (this._useSpark()) {
+      const view = await this._spark.getGameView(gameId);
+      const isNewGame = this._gameId !== view.gameId;
+      if (isNewGame) {
+        this._seenEventIds.clear();
+        this._lastTurnNotifiedKey = null;
+        this._lastFinishedGameId = null;
+      }
+
+      this._gameId = view.gameId;
+      this._seatNumber = view.seatNumber;
+      this._publicState = structuredClone(view.publicState);
+      this._privateHand = structuredClone(view.privateHand || []);
+      this._canPass = Boolean(view.canPass);
+
+      for (const ev of this._publicState?.recentEvents || []) {
+        if (ev?.id) this._seenEventIds.add(ev.id);
+      }
+
+      this._subscribeSparkGame(view.gameId);
+      this._emitStateChanged();
+      if (isNewGame) {
+        this._emitNotification({
+          type: 'info',
+          code: 'GAME_STARTED',
+          message: 'Malaysian Big Two match started! 3♦ opens the table.',
+        });
+        this._notifyIfMyTurn();
+      }
+      return view;
+    }
+
     const { sessionId, sessionToken } = this._getCredentials();
     const qs = `sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(sessionToken)}`;
     const view = await this._request(`/api/games/${encodeURIComponent(gameId)}/state?${qs}`);
@@ -228,9 +268,44 @@ export class GameService {
     return view;
   }
 
+  _subscribeSparkGame(gameId) {
+    this.unsubscribeRealtime();
+    this._streamConnected = true;
+    this._sparkUnsub = this._spark.subscribeGame(gameId, {
+      onPublicUpdate: (pub) => {
+        if (!pub) return;
+        this._streamConnected = true;
+        this._publicState = structuredClone(pub);
+        this._recomputeCanPass();
+        for (const ev of pub.recentEvents || []) {
+          this._handleRealtimeEvent(ev);
+        }
+        this._emitStateChanged();
+        this._checkGameFinished();
+      },
+      onPrivateHandUpdate: (hand) => {
+        this._privateHand = structuredClone(hand || []);
+        this._emitStateChanged();
+      },
+    });
+  }
+
   async fetchMatchResult(gameId = this._gameId) {
     if (!gameId) {
       throw new AppError('No match ID available.', { category: ERROR_CATEGORIES.VALIDATION, code: 'MISSING_GAME_ID' });
+    }
+    if (this._useSpark()) {
+      const view = await this._spark.getGameView(gameId);
+      const resObj = view.publicState?.matchResult || null;
+      const localStanding = resObj?.standings?.find((s) => s.seatNumber === view.seatNumber);
+      const payload = {
+        result: resObj,
+        localSeatNumber: view.seatNumber,
+        localOutcome: localStanding?.isWinner ? 'WIN' : 'LOSS',
+        localPlacement: localStanding?.placement ?? null,
+      };
+      this._lastMatchResult = structuredClone(payload);
+      return payload;
     }
     const { sessionId, sessionToken } = this._getCredentials();
     const qs = `sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(sessionToken)}`;
@@ -254,16 +329,20 @@ export class GameService {
       });
     }
 
-    const { sessionId, sessionToken } = this._getCredentials();
-    const actionId = generateId('act');
     this._submitting = true;
     this._emitStateChanged();
 
     try {
-      const res = await this._request(`/api/games/${encodeURIComponent(this._gameId)}/play`, {
-        method: 'POST',
-        body: { sessionId, sessionToken, cardIds, actionId },
-      });
+      const res = this._useSpark()
+        ? await this._spark.submitAction(this._gameId, { type: 'play', cardIds })
+        : await (() => {
+            const { sessionId, sessionToken } = this._getCredentials();
+            const actionId = generateId('act');
+            return this._request(`/api/games/${encodeURIComponent(this._gameId)}/play`, {
+              method: 'POST',
+              body: { sessionId, sessionToken, cardIds, actionId },
+            });
+          })();
 
       this._publicState = structuredClone(res.publicState);
       if (Array.isArray(res.privateHand)) {
@@ -287,16 +366,20 @@ export class GameService {
       return null;
     }
 
-    const { sessionId, sessionToken } = this._getCredentials();
-    const actionId = generateId('act');
     this._submitting = true;
     this._emitStateChanged();
 
     try {
-      const res = await this._request(`/api/games/${encodeURIComponent(this._gameId)}/pass`, {
-        method: 'POST',
-        body: { sessionId, sessionToken, actionId },
-      });
+      const res = this._useSpark()
+        ? await this._spark.submitAction(this._gameId, { type: 'pass' })
+        : await (() => {
+            const { sessionId, sessionToken } = this._getCredentials();
+            const actionId = generateId('act');
+            return this._request(`/api/games/${encodeURIComponent(this._gameId)}/pass`, {
+              method: 'POST',
+              body: { sessionId, sessionToken, actionId },
+            });
+          })();
 
       this._publicState = structuredClone(res.publicState);
       if (Array.isArray(res.privateHand)) {
@@ -312,7 +395,7 @@ export class GameService {
   }
 
   async reportDisconnect() {
-    if (!this._gameId) return;
+    if (this._useSpark() || !this._gameId) return;
     try {
       const { sessionId, sessionToken } = this._getCredentials();
       await this._request(`/api/games/${encodeURIComponent(this._gameId)}/disconnect`, {
@@ -326,6 +409,15 @@ export class GameService {
 
   async reconnectGame(gameId = this._gameId) {
     if (!gameId) return { reconnected: false };
+    if (this._useSpark()) {
+      const view = await this.loadGameState(gameId);
+      this._emitNotification({
+        type: 'success',
+        code: 'PLAYER_RECONNECTED',
+        message: 'Reconnected to active match. Private hand restored.',
+      });
+      return { reconnected: true, view };
+    }
     const { sessionId, sessionToken } = this._getCredentials();
     const view = await this._request(`/api/games/${encodeURIComponent(gameId)}/reconnect`, {
       method: 'POST',
@@ -540,6 +632,14 @@ export class GameService {
   }
 
   unsubscribeRealtime() {
+    if (this._sparkUnsub) {
+      try {
+        this._sparkUnsub();
+      } catch {
+        // Ignore
+      }
+      this._sparkUnsub = null;
+    }
     if (this._eventSource) {
       try {
         this._eventSource.close();

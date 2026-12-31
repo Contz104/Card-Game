@@ -192,14 +192,17 @@ test('BigTwoClubApp boots cleanly with anonymous session creation and restoratio
   assert.equal(res2.session.sessionId, res1.session.sessionId);
 });
 
-test('NO Firebase Authentication dependencies and NO login/registration UI exist anywhere in src/ or backend/', async () => {
+test('NO email/password login or registration UI exist anywhere in src/ or backend/ (invisible Spark Anonymous Auth only)', async () => {
   const srcFiles = await listJsFiles(path.join(ROOT_DIR, 'src'));
   const backendFiles = await listJsFiles(path.join(ROOT_DIR, 'backend'));
 
   for (const file of [...srcFiles, ...backendFiles]) {
     const content = await fs.readFile(file, 'utf8');
-    assert.doesNotMatch(content, /firebase\/auth/, `Forbidden firebase/auth import in ${file}`);
-    assert.doesNotMatch(content, /signInAnonymously|signInWithEmailAndPassword|createUserWithEmailAndPassword/, `Forbidden auth API in ${file}`);
+    assert.doesNotMatch(
+      content,
+      /signInWithEmailAndPassword|createUserWithEmailAndPassword|signInWithPopup|GoogleAuthProvider/,
+      `Forbidden account/login auth API in ${file}`
+    );
   }
 
   const indexHtml = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
@@ -210,8 +213,8 @@ test('Security foundation enforces deny-by-default RTDB rules and strict backend
   const rules = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'database.rules.json'), 'utf8'));
   assert.equal(rules.rules['.read'], false);
   assert.equal(rules.rules['.write'], false);
-  assert.equal(rules.rules.privateHands.$roomId.$sessionId['.read'], false);
-  assert.equal(rules.rules.privateHands.$roomId.$sessionId['.write'], false);
+  assert.equal(rules.rules.privateHands.$matchId.$uid['.read'], 'auth != null && auth.uid === $uid');
+  assert.ok(String(rules.rules.privateHands.$matchId.$uid['.write']).includes('hostUid'));
 
   const sid = generateSessionId();
   // Raw client sessionId without server-issued token MUST fail

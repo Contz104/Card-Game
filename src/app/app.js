@@ -11,6 +11,8 @@ import { ErrorHandler } from '../core/error-handler.js';
 import { Logger } from '../core/logger.js';
 import { FirebaseAppService, FIREBASE_STATUS } from '../services/firebase/firebase-app.js';
 import { FirebaseDatabaseService } from '../services/firebase/firebase-database.js';
+import { SparkFirebaseConnection } from '../services/firebase/spark-connection.js';
+import { SparkMultiplayerAdapter } from '../services/firebase/spark-multiplayer.js';
 import { SESSION_EVENTS, SessionManager } from '../services/session/session-manager.js';
 import { PlayerNameManager } from '../services/session/player-name-manager.js';
 import { FirebaseSessionSyncService } from '../services/session/firebase-session-sync.js';
@@ -83,6 +85,15 @@ export class BigTwoClubApp {
       firebaseAppService: this.firebaseApp,
       logger: this.logger.child('rtdb'),
     });
+    this.sparkConnection = new SparkFirebaseConnection({
+      firebaseAppService: this.firebaseApp,
+      eventBus: this.eventBus,
+      logger: this.logger.child('spark'),
+    });
+    this.sparkMultiplayer = new SparkMultiplayerAdapter({
+      sparkConnection: this.sparkConnection,
+      logger: this.logger.child('spark-mp'),
+    });
     this.sessionSync = new FirebaseSessionSyncService({
       databaseService: this.databaseService,
       logger: this.logger.child('session-sync'),
@@ -91,6 +102,7 @@ export class BigTwoClubApp {
       apiBaseUrl: roomApiBaseUrl,
       sessionManager: this.sessionManager,
       databaseService: this.databaseService,
+      sparkAdapter: this.sparkMultiplayer,
       eventBus: this.eventBus,
       logger: this.logger.child('room'),
     });
@@ -98,6 +110,7 @@ export class BigTwoClubApp {
       apiBaseUrl: roomApiBaseUrl,
       sessionManager: this.sessionManager,
       roomService: this.roomService,
+      sparkAdapter: this.sparkMultiplayer,
       eventBus: this.eventBus,
       logger: this.logger.child('game'),
     });
@@ -113,6 +126,7 @@ export class BigTwoClubApp {
       apiBaseUrl: roomApiBaseUrl,
       sessionManager: this.sessionManager,
       roomService: this.roomService,
+      sparkAdapter: this.sparkMultiplayer,
       eventBus: this.eventBus,
       soundEffects: this.soundEffects,
     });
@@ -215,9 +229,14 @@ export class BigTwoClubApp {
       this.loadingScreen.mount();
     }
 
-    // Step 1: Firebase RTDB initialization
+    // Step 1: Firebase RTDB initialization + silent invisible Anonymous Guest Auth (Spark Free Plan)
     const fb = this.firebaseApp.initialize({ envOverrides });
     this.stateManager.update({ firebaseStatus: fb.status }, { source: 'startup:firebase' });
+    if (rootEl && fb.status === FIREBASE_STATUS.INITIALIZED) {
+      this.sparkConnection.ensureAnonymousAuth().catch(() => {
+        // Gracefully falls back; friendly message surfaces on room action if Anonymous Auth isn't enabled yet
+      });
+    }
     this.loadingScreen.setProgress(1, 'Checked Firebase Realtime Database...');
 
     // Step 2: Anonymous Guest Session restoration / creation

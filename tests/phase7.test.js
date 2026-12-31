@@ -710,7 +710,7 @@ test('Phase 7 — 4. UI Components, ClientChatService Mute/Dedup, Responsive CSS
     assert.ok(p7Css.includes('.res-actions-grid') && p7Css.includes('.chat-panel'));
     assert.ok(respCss.includes('.res-actions-grid') && respCss.includes('.chat-feed'));
     assert.equal(rulesJson.rules.matchHistory['$sessionId']['.read'], false);
-    assert.equal(rulesJson.rules.roomMessages['$roomId']['.write'], false);
+    assert.ok(String(rulesJson.rules.roomMessages['$roomCode']['$messageId']['.write']).includes('senderUid'));
   } finally {
     srv.server.close();
   }

@@ -38,6 +38,7 @@ export class RoomService {
     apiBaseUrl = null,
     sessionManager,
     databaseService = null,
+    sparkAdapter = null,
     eventBus = null,
     logger = null,
     fetchImpl = typeof globalThis !== 'undefined' ? globalThis.fetch?.bind(globalThis) : null,
@@ -47,9 +48,11 @@ export class RoomService {
     tabStorage = typeof globalThis !== 'undefined' ? globalThis.sessionStorage : null,
   } = {}) {
     const env = readRawEnv();
+    this._explicitApiBaseUrl = apiBaseUrl !== null || Boolean(String(env.VITE_ROOM_API_URL || '').trim());
     this._apiBaseUrl = apiBaseUrl !== null ? apiBaseUrl : String(env.VITE_ROOM_API_URL || '').replace(/\/+$/, '');
     this._sessions = sessionManager;
     this._dbService = databaseService;
+    this._spark = sparkAdapter;
     this._eventBus = eventBus;
     this._logger = logger;
     this._fetch = fetchImpl;
@@ -64,6 +67,10 @@ export class RoomService {
     this._reconnectTimer = null;
 
     this._restoreTabCredential();
+  }
+
+  _useSpark() {
+    return Boolean(!this._explicitApiBaseUrl && this._spark?.isAvailable?.());
   }
 
   _restoreTabCredential() {
@@ -113,8 +120,13 @@ export class RoomService {
   }
 
   isCurrentUserHost() {
+    if (!this._currentRoom) return false;
+    if (this._useSpark()) {
+      const uid = this._spark?.getUid?.() || this._sessionToken;
+      return Boolean(uid && (this._currentRoom.hostUid === uid || this._currentRoom.hostSessionId === uid));
+    }
     const sid = this._sessions?.getSession()?.sessionId;
-    return Boolean(sid && this._currentRoom && this._currentRoom.hostSessionId === sid);
+    return Boolean(sid && this._currentRoom.hostSessionId === sid);
   }
 
   canHostStartGame() {
@@ -186,13 +198,15 @@ export class RoomService {
 
     this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
     try {
-      const res = await this._post('/api/rooms/create', {
-        sessionId: session.sessionId,
-        playerName,
-        gameMode,
-        visibility,
-        passcode,
-      });
+      const res = this._useSpark()
+        ? await this._spark.createRoom({ playerName, gameMode, visibility })
+        : await this._post('/api/rooms/create', {
+            sessionId: session.sessionId,
+            playerName,
+            gameMode,
+            visibility,
+            passcode,
+          });
 
       this._enterRoomState(res.room, res.seatNumber, res.sessionToken);
       return res;
@@ -214,12 +228,14 @@ export class RoomService {
 
     this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
     try {
-      const res = await this._post('/api/rooms/join', {
-        sessionId: session.sessionId,
-        playerName,
-        roomCode,
-        passcode,
-      });
+      const res = this._useSpark()
+        ? await this._spark.joinRoom({ playerName, roomCode })
+        : await this._post('/api/rooms/join', {
+            sessionId: session.sessionId,
+            playerName,
+            roomCode,
+            passcode,
+          });
 
       this._enterRoomState(res.room, res.seatNumber, res.sessionToken);
       return res;
@@ -231,6 +247,11 @@ export class RoomService {
 
   async setReady(ready) {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const room = await this._spark.setReady(roomId, this._seatNumber, Boolean(ready));
+      this._applyRoomSnapshot(room);
+      return room;
+    }
     const res = await this._post('/api/rooms/ready', { roomId, sessionId, sessionToken, ready: Boolean(ready) });
     this._applyRoomSnapshot(res.room);
     return res.room;
@@ -238,6 +259,11 @@ export class RoomService {
 
   async transferHost(targetSeatNumber) {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const room = await this._spark.transferHost(roomId, targetSeatNumber);
+      this._applyRoomSnapshot(room);
+      return room;
+    }
     const res = await this._post('/api/rooms/host/transfer', { roomId, sessionId, sessionToken, targetSeatNumber });
     this._applyRoomSnapshot(res.room);
     return res.room;
@@ -245,6 +271,11 @@ export class RoomService {
 
   async startGame() {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const res = await this._spark.startGame(roomId, { isRematch: false });
+      this._applyRoomSnapshot(res.room);
+      return res.room;
+    }
     const res = await this._post('/api/rooms/start', { roomId, sessionId, sessionToken });
     this._applyRoomSnapshot(res.room);
     return res.room;
@@ -252,6 +283,11 @@ export class RoomService {
 
   async returnToLobby() {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const room = await this._spark.returnToLobby(roomId);
+      this._applyRoomSnapshot(room, { type: 'RETURNED_TO_LOBBY' });
+      return room;
+    }
     const res = await this._post('/api/rooms/return-lobby', { roomId, sessionId, sessionToken });
     this._applyRoomSnapshot(res.room);
     return res.room;
@@ -259,6 +295,11 @@ export class RoomService {
 
   async rematch() {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const res = await this._spark.startGame(roomId, { isRematch: true });
+      this._applyRoomSnapshot(res.room);
+      return res;
+    }
     const res = await this._post('/api/rooms/rematch', { roomId, sessionId, sessionToken });
     this._applyRoomSnapshot(res.room);
     return res;
@@ -266,6 +307,11 @@ export class RoomService {
 
   async addAIPlayer({ difficulty = 'NORMAL', personality = null } = {}) {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const res = await this._spark.addAIPlayer(roomId, { difficulty, personality });
+      this._applyRoomSnapshot(res.room);
+      return res;
+    }
     const res = await this._post('/api/rooms/ai/add', {
       roomId,
       sessionId,
@@ -279,6 +325,11 @@ export class RoomService {
 
   async removeAIPlayer(seatNumber) {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const room = await this._spark.removeAIPlayer(roomId, Number(seatNumber));
+      this._applyRoomSnapshot(room);
+      return room;
+    }
     const res = await this._post('/api/rooms/ai/remove', {
       roomId,
       sessionId,
@@ -291,6 +342,11 @@ export class RoomService {
 
   async closeRoom() {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    if (this._useSpark()) {
+      const room = await this._spark.closeRoom(roomId);
+      this._clearRoomState('closed');
+      return room;
+    }
     const res = await this._post('/api/rooms/close', { roomId, sessionId, sessionToken });
     this._clearRoomState('closed');
     return res.room;
@@ -303,7 +359,11 @@ export class RoomService {
     }
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
     try {
-      await this._post('/api/rooms/leave', { roomId, sessionId, sessionToken });
+      if (this._useSpark()) {
+        await this._spark.leaveRoom(roomId, this._seatNumber);
+      } else {
+        await this._post('/api/rooms/leave', { roomId, sessionId, sessionToken });
+      }
     } finally {
       this._clearRoomState('left');
     }
@@ -311,6 +371,7 @@ export class RoomService {
   }
 
   async reportDisconnect() {
+    if (this._useSpark()) return; // Firebase onDisconnect() handles automatically!
     if (!this._currentRoom || !this._sessionToken) return;
     const session = this._sessions.getSession();
     if (!session?.sessionId) return;
@@ -337,6 +398,15 @@ export class RoomService {
 
     this._sessions.prepareReconnection();
     try {
+      if (this._useSpark()) {
+        const res = await this._spark.reconnectRoom(roomId);
+        if (!res.reconnected || !res.room) {
+          this._clearRoomState('reconnect_failed');
+          return { reconnected: false, room: null };
+        }
+        this._enterRoomState(res.room, res.seatNumber, this._spark.getUid() || this._sessionToken);
+        return { reconnected: true, room: res.room };
+      }
       const res = await this._post('/api/rooms/reconnect', {
         roomId,
         sessionId: session.sessionId,
@@ -397,6 +467,16 @@ export class RoomService {
   _subscribeRealtime(roomId, sessionId, sessionToken) {
     // Always remove previous listeners first (prevent duplicate listeners!)
     this.unsubscribeRealtime();
+
+    if (this._useSpark()) {
+      let prevStatus = this._currentRoom?.status || 'waiting';
+      this._rtdbUnsubscribe = this._spark.subscribeRoom(roomId, (room) => {
+        const returnedToLobby = prevStatus === 'in_game' && room.status === 'waiting';
+        prevStatus = room.status;
+        this._applyRoomSnapshot(room, returnedToLobby ? { type: 'RETURNED_TO_LOBBY' } : null);
+      });
+      return;
+    }
 
     if (!this._eventSourceFactory) return;
 

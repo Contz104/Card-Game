@@ -38,6 +38,7 @@ export class ClientChatService {
     apiBaseUrl = null,
     sessionManager,
     roomService,
+    sparkAdapter = null,
     eventBus = null,
     soundEffects = null,
     fetchImpl = typeof globalThis !== 'undefined' ? globalThis.fetch?.bind(globalThis) : null,
@@ -46,9 +47,11 @@ export class ClientChatService {
       : null,
   } = {}) {
     const env = readRawEnv();
+    this._explicitApiBaseUrl = apiBaseUrl !== null || Boolean(String(env.VITE_ROOM_API_URL || '').trim());
     this._apiBaseUrl = apiBaseUrl !== null ? apiBaseUrl : String(env.VITE_ROOM_API_URL || '').replace(/\/+$/, '');
     this._sessions = sessionManager;
     this._rooms = roomService;
+    this._spark = sparkAdapter;
     this._eventBus = eventBus;
     this._sfx = soundEffects;
     this._fetch = fetchImpl;
@@ -59,7 +62,12 @@ export class ClientChatService {
     this._seenMessageIds = new Set();
     this._mutedSessionIds = new Set();
     this._eventSource = null;
+    this._sparkUnsub = null;
     this._connected = false;
+  }
+
+  _useSpark() {
+    return Boolean(!this._explicitApiBaseUrl && this._spark?.isAvailable?.());
   }
 
   getRoomId() {
@@ -111,6 +119,20 @@ export class ClientChatService {
     this._roomId = roomId;
     this._messages = [];
     this._seenMessageIds.clear();
+
+    if (this._useSpark()) {
+      let initialLoaded = false;
+      this._connected = true;
+      this._sparkUnsub = this._spark.subscribeChat(roomId, (messages) => {
+        for (const msg of messages) {
+          this._pushMessage(msg, { silent: !initialLoaded });
+        }
+        initialLoaded = true;
+        this._emitUpdated();
+      });
+      this._emitUpdated();
+      return this.getMessages();
+    }
 
     const { sessionId, sessionToken } = this._requireCredentials();
     if (this._fetch) {
@@ -193,6 +215,21 @@ export class ClientChatService {
   }
 
   async _sendPayload(payload) {
+    if (this._useSpark()) {
+      const room = this._rooms?.getCurrentRoom?.();
+      const seatNumber = this._rooms?.getSeatNumber?.() || 1;
+      const playerName = room?.players?.[seatNumber]?.playerName || this._sessions?.getSession?.()?.playerName || 'Guest';
+      const msg = await this._spark.sendChatMessage(this._roomId || room?.roomCode, {
+        senderName: playerName,
+        seatNumber,
+        ...payload,
+      });
+      if (msg && this._pushMessage(msg, { silent: true })) {
+        this._emitUpdated();
+      }
+      return msg;
+    }
+
     if (!this._fetch) {
       throw new AppError('Fetch unavailable.', { category: ERROR_CATEGORIES.NETWORK, code: 'NO_FETCH' });
     }
@@ -243,6 +280,9 @@ export class ClientChatService {
   }
 
   async reportMessage(messageId, reason = 'inappropriate') {
+    if (this._useSpark()) {
+      return { reported: true, localOnly: true };
+    }
     if (!this._fetch) return { reported: false };
     const { roomId, sessionId, sessionToken } = this._requireCredentials();
     const res = await this._fetch(`${this._apiBaseUrl}/api/rooms/${encodeURIComponent(roomId)}/chat/report`, {
@@ -269,6 +309,14 @@ export class ClientChatService {
   }
 
   _closeStream() {
+    if (this._sparkUnsub) {
+      try {
+        this._sparkUnsub();
+      } catch {
+        // Ignore
+      }
+      this._sparkUnsub = null;
+    }
     if (this._eventSource) {
       try {
         this._eventSource.close();

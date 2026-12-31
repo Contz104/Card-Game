@@ -139,7 +139,7 @@ export function renderLobbyPage({
         seatNumber: 1,
         player: room.players[1],
         isHost: room.players[1]?.sessionId === room.hostSessionId,
-        isSelf: room.players[1]?.sessionId === session?.sessionId,
+        isSelf: selfSeat === 1,
         viewerIsHost: isHost,
         assetManager,
       })}
@@ -148,7 +148,7 @@ export function renderLobbyPage({
         seatNumber: 2,
         player: room.players[2],
         isHost: room.players[2]?.sessionId === room.hostSessionId,
-        isSelf: room.players[2]?.sessionId === session?.sessionId,
+        isSelf: selfSeat === 2,
         viewerIsHost: isHost,
         assetManager,
       })}
@@ -226,7 +226,7 @@ export function renderLobbyPage({
         seatNumber: 3,
         player: room.players[3],
         isHost: room.players[3]?.sessionId === room.hostSessionId,
-        isSelf: room.players[3]?.sessionId === session?.sessionId,
+        isSelf: selfSeat === 3,
         viewerIsHost: isHost,
         assetManager,
       })}
@@ -235,7 +235,7 @@ export function renderLobbyPage({
         seatNumber: 4,
         player: room.players[4],
         isHost: room.players[4]?.sessionId === room.hostSessionId,
-        isSelf: room.players[4]?.sessionId === session?.sessionId,
+        isSelf: selfSeat === 4,
         viewerIsHost: isHost,
         assetManager,
       })}

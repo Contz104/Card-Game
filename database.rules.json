@@ -2,94 +2,98 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "sessions": {
-      "$sessionId": {
-        ".read": false,
-        ".write": false,
-        "playerName": { ".validate": "newData.isString() && newData.val().length <= 16" },
-        "createdAt": { ".validate": "newData.isNumber()" },
-        "lastActiveAt": { ".validate": "newData.isNumber()" },
-        "currentRoom": { ".validate": "newData.val() == null || newData.isString()" },
-        "connectionStatus": { ".validate": "newData.val() == 'online' || newData.val() == 'reconnecting' || newData.val() == 'offline'" },
-        "sessionStatus": { ".validate": "newData.val() == 'INITIALIZING' || newData.val() == 'GUEST_READY' || newData.val() == 'ENTERING_ROOM' || newData.val() == 'IN_ROOM' || newData.val() == 'RECONNECTING' || newData.val() == 'EXPIRED'" }
+
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        "online": { ".validate": "newData.isBoolean()" },
+        "lastSeen": { ".validate": "newData.isNumber()" }
       }
     },
-    "roomCodes": {
-      "$roomCode": {
-        ".read": false,
-        ".write": false,
-        "roomId": { ".validate": "newData.isString()" }
-      }
-    },
+
     "rooms": {
-      "$roomId": {
-        ".read": false,
-        ".write": false,
+      "$roomCode": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
         "roomCode": { ".validate": "newData.isString() && newData.val().length == 6" },
         "gameMode": { ".validate": "newData.isString()" },
         "visibility": { ".validate": "newData.val() == 'public' || newData.val() == 'private'" },
         "status": { ".validate": "newData.val() == 'waiting' || newData.val() == 'starting' || newData.val() == 'in_game' || newData.val() == 'closed'" },
-        "hostSessionId": { ".validate": "newData.isString()" },
-        "playerCount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
-        "maxPlayers": { ".validate": "newData.isNumber() && newData.val() == 4" },
-        "players": { "$seatNumber": { ".read": false, ".write": false } },
-        "gameState": { ".read": false, ".write": false }
+        "hostUid": { ".validate": "newData.isString()" },
+        "players": {
+          "$seatNumber": {
+            ".write": "auth != null && (root.child('rooms/' + $roomCode + '/hostUid').val() === auth.uid || (!data.exists() && newData.child('uid').val() === auth.uid && root.child('rooms/' + $roomCode + '/status').val() === 'waiting') || data.child('uid').val() === auth.uid)",
+            "playerName": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24" },
+            "ready": { ".validate": "newData.isBoolean()" }
+          }
+        },
+        "events": {
+          "$eventId": {
+            ".write": "auth != null && !data.exists() && (root.child('rooms/' + $roomCode + '/players/1/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/2/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/3/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/4/uid').val() === auth.uid)"
+          }
+        }
       }
     },
+
+    "matches": {
+      "$matchId": {
+        ".read": "auth != null && (data.child('hostUid').val() === auth.uid || data.child('seatUids/1').val() === auth.uid || data.child('seatUids/2').val() === auth.uid || data.child('seatUids/3').val() === auth.uid || data.child('seatUids/4').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "turnActions": {
+          "$seqKey": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && (root.child('matches/' + $matchId + '/seatUids/1').val() === auth.uid || root.child('matches/' + $matchId + '/seatUids/2').val() === auth.uid || root.child('matches/' + $matchId + '/seatUids/3').val() === auth.uid || root.child('matches/' + $matchId + '/seatUids/4').val() === auth.uid)) || root.child('matches/' + $matchId + '/hostUid').val() === auth.uid)"
+          }
+        }
+      }
+    },
+
+    "privateHands": {
+      "$matchId": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && root.child('matches/' + $matchId + '/hostUid').val() === auth.uid"
+        }
+      }
+    },
+
+    "roomMessages": {
+      "$roomCode": {
+        ".read": "auth != null && (root.child('rooms/' + $roomCode + '/players/1/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/2/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/3/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/4/uid').val() === auth.uid)",
+        "$messageId": {
+          ".write": "auth != null && !data.exists() && (root.child('rooms/' + $roomCode + '/players/1/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/2/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/3/uid').val() === auth.uid || root.child('rooms/' + $roomCode + '/players/4/uid').val() === auth.uid) && (newData.child('senderUid').val() === auth.uid) && (newData.child('messageType').val() !== 'system' || root.child('rooms/' + $roomCode + '/hostUid').val() === auth.uid)",
+          "messageContent": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 160" },
+          "messageType": { ".validate": "newData.val() == 'text' || newData.val() == 'quick_chat' || newData.val() == 'emote' || newData.val() == 'system'" },
+          "timestamp": { ".validate": "newData.isNumber()" }
+        }
+      }
+    },
+
+    "sessions": {
+      "$sessionId": {
+        ".read": false,
+        ".write": false
+      }
+    },
+
+    "roomCodes": {
+      "$roomCode": {
+        ".read": false,
+        ".write": false
+      }
+    },
+
     "games": {
       "$gameId": {
         ".read": false,
-        ".write": false,
-        "publicState": { ".read": false, ".write": false },
-        "players": { ".read": false, ".write": false },
-        "privateHands": {
-          "$seatNumber": {
-            ".read": false,
-            ".write": false
-          }
-        },
-        "currentTrick": { ".read": false, ".write": false },
-        "history": { ".read": false, ".write": false },
-        "configuration": { ".read": false, ".write": false }
+        ".write": false
       }
     },
-    "privateHands": {
-      "$roomId": {
-        "$sessionId": {
-          ".read": false,
-          ".write": false
-        }
-      }
-    },
+
     "matchHistory": {
       "$sessionId": {
         ".read": false,
-        ".write": false,
-        "$matchId": {
-          ".read": false,
-          ".write": false,
-          "gameMode": { ".validate": "newData.isString()" },
-          "completedAt": { ".validate": "newData.isNumber()" },
-          "duration": { ".validate": "newData.isNumber()" },
-          "winner": { ".read": false, ".write": false },
-          "playerSummaries": { ".read": false, ".write": false },
-          "standings": { ".read": false, ".write": false }
-        }
-      }
-    },
-    "roomMessages": {
-      "$roomId": {
-        ".read": false,
-        ".write": false,
-        "$messageId": {
-          ".read": false,
-          ".write": false,
-          "senderSessionId": { ".validate": "newData.isString()" },
-          "senderName": { ".validate": "newData.isString() && newData.val().length <= 20" },
-          "messageType": { ".validate": "newData.val() == 'text' || newData.val() == 'quick_chat' || newData.val() == 'emote' || newData.val() == 'system'" },
-          "messageContent": { ".validate": "newData.isString() && newData.val().length <= 160" },
-          "timestamp": { ".validate": "newData.isNumber()" }
-        }
+        ".write": false
       }
     }
   }

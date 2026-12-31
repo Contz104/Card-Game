@@ -1,7 +1,6 @@
 /**
  * Malaysian Big Two — Game Mode Registration Entry (src/game-modes/big-two/index.js)
- *
- * Registered as Planned / In Development in Phase 1 (Section 4).
+ * Registered with GameModeRegistry; Phase 2 adds official description & pixel artwork key.
  */
 
 import { GAME_MODE_STATUS } from '../shared/game-mode-interface.js';
@@ -15,7 +14,9 @@ export const BIG_TWO_GAME_MODE = Object.freeze({
   id: 'big-two',
   name: 'Malaysian Big Two',
   description:
-    '4-player Malaysian Big Two (Dai Di). Modular architecture registered in Phase 1; gameplay engine and online table follow in subsequent phases.',
+    'Challenge your friends in the classic Malaysian Big Two card game. Play your cards, outsmart your opponents and be the first to empty your hand.',
+  artworkKey: 'modeBigTwo',
+  previewStatusLabel: 'Available for development preview',
   minPlayers: 4,
   maxPlayers: 4,
   status: GAME_MODE_STATUS.PLANNED,

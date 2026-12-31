@@ -1,16 +1,31 @@
 /**
  * BIG TWO CLUB — Application Navigation & SPA Hash Router (navigation.js)
+ * Phase 2: Keeps desktop top nav + mobile bottom nav synced across all sub-routes.
  */
 
 import { APP_ROUTES } from '../config/app-config.js';
 
 export const PRIMARY_NAV = Object.freeze([
   { id: APP_ROUTES.HOME, label: 'Home', icon: '⌂' },
-  { id: APP_ROUTES.LOBBY, label: 'Lobby', icon: '♠' },
-  { id: APP_ROUTES.GAME, label: 'Modes', icon: '♣' },
+  { id: APP_ROUTES.GAME_MODES, label: 'Play', icon: '♠' },
   { id: APP_ROUTES.PROFILE, label: 'Profile', icon: '◈' },
+  { id: APP_ROUTES.HISTORY, label: 'History', icon: '☰' },
   { id: APP_ROUTES.SETTINGS, label: 'Settings', icon: '⚙' },
 ]);
+
+const NAV_GROUP_MAP = Object.freeze({
+  [APP_ROUTES.HOME]: APP_ROUTES.HOME,
+  [APP_ROUTES.HELP]: APP_ROUTES.HOME,
+  [APP_ROUTES.PLAY_ONLINE]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.CREATE_ROOM]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.JOIN_ROOM]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.LOBBY]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.GAME_MODES]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.GAME]: APP_ROUTES.GAME_MODES,
+  [APP_ROUTES.PROFILE]: APP_ROUTES.PROFILE,
+  [APP_ROUTES.HISTORY]: APP_ROUTES.HISTORY,
+  [APP_ROUTES.SETTINGS]: APP_ROUTES.SETTINGS,
+});
 
 export class NavigationManager {
   constructor({ validRoutes = Object.values(APP_ROUTES), defaultRoute = APP_ROUTES.HOME, eventBus = null } = {}) {
@@ -75,6 +90,9 @@ export class NavigationManager {
 
     this._syncNavHighlight(resolved);
     this._render(resolved);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
     this._eventBus?.emit('navigation:changed', { route: resolved });
   }
 
@@ -108,8 +126,9 @@ export class NavigationManager {
 
   _syncNavHighlight(routeId) {
     if (typeof document === 'undefined') return;
+    const activeGroup = NAV_GROUP_MAP[routeId] || APP_ROUTES.HOME;
     document.querySelectorAll('[data-nav-id]').forEach((el) => {
-      const active = el.getAttribute('data-nav-id') === routeId;
+      const active = el.getAttribute('data-nav-id') === activeGroup;
       el.classList.toggle('is-active', active);
       if (active) el.setAttribute('aria-current', 'page');
       else el.removeAttribute('aria-current');

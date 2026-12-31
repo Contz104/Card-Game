@@ -141,7 +141,7 @@ test('GameModeRegistry registers Malaysian Big Two, reserves 4 future slots, and
   assert.throws(() => registry.register(MALAYSIAN_BIG_TWO_MODE), /Duplicate game mode registration/);
 
   const loaded = await registry.load('big-two');
-  assert.equal(loaded.engineImplemented, false);
+  assert.equal(loaded.engineImplemented, true);
   await registry.unload();
 });
 

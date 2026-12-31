@@ -34,7 +34,10 @@ export function renderTurnIndicator({ publicState, localSeatNumber }) {
         ? 'Play a stronger combination or press Pass.'
         : 'You lead this trick! Play any valid combination.';
   } else if (isAIThinking) {
-    headline = `${activePlayer.playerName} (AI) is thinking...`;
+    const aiLabel = /\(AI\)\s*$/i.test(activePlayer.playerName)
+      ? activePlayer.playerName
+      : `${activePlayer.playerName} (AI)`;
+    headline = `${aiLabel} is thinking...`;
     subline = `Difficulty: ${activePlayer.aiDifficulty || 'NORMAL'}`;
   } else if (activePlayer && !activePlayer.isAI && activePlayer.connectionStatus === 'disconnected') {
     headline = `${activePlayer.playerName} (Disconnected)`;

@@ -229,6 +229,30 @@ export function createGameTable({
 
   renderAll();
 
+  // Keyboard accessibility shortcuts (ignored while typing inside form inputs)
+  const onKeyDown = (event) => {
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (state?.publicState?.status === GAME_STATES.FINISHED) return;
+
+    if (event.key === 'Escape') {
+      handPanel.clearSelection();
+      renderActionsOnly();
+    } else if (event.key === 'Enter' && state?.isMyTurn && !state?.submitting) {
+      const selected = handPanel.getSelectedIds();
+      if (selected.length > 0) {
+        event.preventDefault();
+        onPlayCards?.(selected);
+      }
+    } else if ((event.key === 'p' || event.key === 'P') && state?.isMyTurn && state?.canPass && !state?.submitting) {
+      event.preventDefault();
+      onPassTurn?.();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', onKeyDown);
+  }
+
   return {
     element: root,
     update(nextSnapshot) {
@@ -241,6 +265,11 @@ export function createGameTable({
     },
     clearSelection() {
       handPanel.clearSelection();
+    },
+    destroy() {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('keydown', onKeyDown);
+      }
     },
   };
 }

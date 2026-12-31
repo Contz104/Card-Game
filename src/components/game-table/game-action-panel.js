@@ -20,12 +20,14 @@ export function renderGameActionPanel({
   const count = selectedIds.length;
   let previewLabel = 'Select cards to play';
   let previewClass = 'text-muted';
+  let validShape = false;
 
   if (isFinished) {
     previewLabel = 'Match completed — gameplay locked';
   } else if (count > 0) {
     const evalRes = previewValidator.evaluate(selectedIds);
     if (evalRes.valid) {
+      validShape = true;
       previewLabel = `Selected (${count}): ${formatCombinationLabel(evalRes.combination.type)}`;
       previewClass = 'text-gold';
     } else {
@@ -36,7 +38,7 @@ export function renderGameActionPanel({
     previewLabel = 'Waiting for active player...';
   }
 
-  const playDisabled = isFinished || !isMyTurn || submitting || count === 0;
+  const playDisabled = isFinished || !isMyTurn || submitting || count === 0 || !validShape;
   const passDisabled = isFinished || !isMyTurn || submitting || !canPass;
 
   return `

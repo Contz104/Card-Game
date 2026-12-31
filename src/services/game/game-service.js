@@ -135,20 +135,28 @@ export class GameService {
     }
 
     const url = `${this._apiBaseUrl}${path}`;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12_000) : null;
     let response;
     try {
       response = await this._fetch(url, {
         method,
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
         body: body ? JSON.stringify(body) : undefined,
+        signal: controller?.signal,
       });
     } catch (err) {
+      const isTimeout = err?.name === 'AbortError';
       throw new AppError(err?.message || 'Game server unreachable', {
         category: ERROR_CATEGORIES.NETWORK,
-        code: 'NETWORK_UNREACHABLE',
-        userMessage: 'Connection lost with the game server. Attempting recovery...',
+        code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_UNREACHABLE',
+        userMessage: isTimeout
+          ? 'Game server request timed out. Please retry.'
+          : 'Connection lost with the game server. Attempting recovery...',
         cause: err,
       });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
 
     let data = {};
@@ -429,14 +437,18 @@ export class GameService {
         });
         break;
       }
-      case GAME_EVENTS.AI_MOVE_STARTED:
+      case GAME_EVENTS.AI_MOVE_STARTED: {
+        const aiName = /\(AI\)\s*$/i.test(String(p.playerName || ''))
+          ? p.playerName
+          : `${p.playerName} (AI)`;
         this._emitNotification({
           type: 'info',
           code: 'AI_THINKING',
-          message: `${p.playerName} (AI) is thinking...`,
+          message: `${aiName} is thinking...`,
           subtle: true,
         });
         break;
+      }
       case GAME_EVENTS.TURN_CHANGED:
         this._notifyIfMyTurn();
         break;

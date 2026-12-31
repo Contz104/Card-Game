@@ -18,17 +18,64 @@ import { MatchHistoryError, MatchHistoryService } from './matches/match-history-
 
 const MAX_BODY_BYTES = 16_384;
 
+function parseAllowedOrigins(raw) {
+  if (!raw || raw === '*') return null; // null => allow any origin (local dev default)
+  if (Array.isArray(raw)) return new Set(raw.map((o) => String(o).trim()).filter(Boolean));
+  const list = String(raw)
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  return list.length > 0 ? new Set(list) : null;
+}
+
+function buildSecurityHeaders(req, allowedOrigins) {
+  const origin = req.headers?.origin || '';
+  let allowOrigin = '*';
+  if (allowedOrigins) {
+    allowOrigin = allowedOrigins.has(origin) ? origin : '';
+  }
+
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
+  if (allowOrigin) {
+    headers['Access-Control-Allow-Origin'] = allowOrigin;
+    if (allowOrigin !== '*') headers.Vary = 'Origin';
+  }
+  return headers;
+}
+
+function writeJsonResponse(res, req, statusCode, data, allowedOrigins) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...buildSecurityHeaders(req, allowedOrigins),
+  });
+  res.end(JSON.stringify(data));
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let tooLarge = false;
     req.on('data', (chunk) => {
+      if (tooLarge) return;
       raw += chunk;
       if (raw.length > MAX_BODY_BYTES) {
-        reject(new BackendRoomError('PAYLOAD_TOO_LARGE', 'Request payload too large.', 413));
-        req.destroy();
+        tooLarge = true;
+        raw = '';
       }
     });
     req.on('end', () => {
+      if (tooLarge) {
+        reject(new BackendRoomError('PAYLOAD_TOO_LARGE', 'Request payload too large.', 413));
+        return;
+      }
       if (!raw.trim()) {
         resolve({});
         return;
@@ -43,21 +90,35 @@ function readJsonBody(req) {
   });
 }
 
-function sendJson(res, statusCode, data) {
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  });
-  res.end(JSON.stringify(data));
-}
-
 export function createRoomHttpHandler(
   roomBackend = null,
-  { gameService = null, chatService = null, matchHistoryService = null } = {}
+  {
+    gameService = null,
+    chatService = null,
+    matchHistoryService = null,
+    corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS || '*',
+    apiRateLimitMax = 120,
+    apiRateLimitWindowMs = 10_000,
+    cleanupConfig = {},
+  } = {}
 ) {
+  const allowedOrigins = parseAllowedOrigins(corsAllowedOrigins);
+  const apiHitsByClient = new Map(); // clientKey -> number[]
+
+  const checkApiRateLimit = (req) => {
+    if (!apiRateLimitMax || apiRateLimitMax <= 0) return;
+    const key = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'local')
+      .split(',')[0]
+      .trim();
+    const now = Date.now();
+    const recent = (apiHitsByClient.get(key) || []).filter((ts) => now - ts < apiRateLimitWindowMs);
+    if (recent.length >= apiRateLimitMax) {
+      throw new BackendRoomError('RATE_LIMITED', 'Too many requests. Please slow down and try again.', 429);
+    }
+    recent.push(now);
+    apiHitsByClient.set(key, recent);
+  };
+
   const activeHistoryService = matchHistoryService || new MatchHistoryService();
   const activeChatService = chatService || roomBackend?.getChatService?.() || new RoomChatService();
 
@@ -83,18 +144,24 @@ export function createRoomHttpHandler(
 
   const graceSweepInterval = setInterval(() => {
     activeRoomBackend.processExpiredGracePeriods();
+    activeRoomBackend.cleanupAbandonedRooms(cleanupConfig);
   }, 5000);
   if (typeof graceSweepInterval.unref === 'function') {
     graceSweepInterval.unref();
   }
 
+  const respond = (req, res, code, data) => writeJsonResponse(res, req, code, data, allowedOrigins);
+
   const handler = async (req, res) => {
+    // Reject disallowed browser origins when strict CORS allowlist is configured
+    const origin = req.headers?.origin || '';
+    if (allowedOrigins && origin && !allowedOrigins.has(origin)) {
+      respond(req, res, 403, { error: { code: 'CORS_FORBIDDEN', message: 'Origin not permitted.' } });
+      return;
+    }
+
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
-      });
+      res.writeHead(204, buildSecurityHeaders(req, allowedOrigins));
       res.end();
       return;
     }
@@ -103,9 +170,13 @@ export function createRoomHttpHandler(
     const pathname = url.pathname;
 
     try {
+      if (req.method === 'POST' || req.method === 'DELETE') {
+        checkApiRateLimit(req);
+      }
+
       // Health check
       if (req.method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, {
+        respond(req, res, 200, {
           ok: true,
           service: 'big-two-club-multiplayer',
           gameEngineReady: true,
@@ -129,7 +200,7 @@ export function createRoomHttpHandler(
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
-          'Access-Control-Allow-Origin': '*',
+          ...buildSecurityHeaders(req, allowedOrigins),
         });
 
         const sendSse = (eventName, payload) => {
@@ -161,7 +232,7 @@ export function createRoomHttpHandler(
         const sessionId = url.searchParams.get('sessionId') || '';
         const sessionToken = url.searchParams.get('token') || '';
         activeRoomBackend.verifyRoomMember({ roomId, sessionId, sessionToken });
-        sendJson(res, 200, { roomId, messages: activeChatService.getRoomMessages(roomId) });
+        respond(req, res, 200, { roomId, messages: activeChatService.getRoomMessages(roomId) });
         return;
       }
 
@@ -177,7 +248,7 @@ export function createRoomHttpHandler(
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
-          'Access-Control-Allow-Origin': '*',
+          ...buildSecurityHeaders(req, allowedOrigins),
         });
 
         const sendSse = (eventName, payload) => {
@@ -208,7 +279,7 @@ export function createRoomHttpHandler(
         const gameId = gameStateMatch[1];
         const sessionId = url.searchParams.get('sessionId') || '';
         const sessionToken = url.searchParams.get('token') || '';
-        sendJson(res, 200, activeGameService.getAuthorizedGameView({ gameId, sessionId, sessionToken }));
+        respond(req, res, 200, activeGameService.getAuthorizedGameView({ gameId, sessionId, sessionToken }));
         return;
       }
 
@@ -218,7 +289,7 @@ export function createRoomHttpHandler(
         const gameId = gameResultMatch[1];
         const sessionId = url.searchParams.get('sessionId') || '';
         const sessionToken = url.searchParams.get('token') || '';
-        sendJson(res, 200, activeGameService.getAuthorizedMatchResult({ gameId, sessionId, sessionToken }));
+        respond(req, res, 200, activeGameService.getAuthorizedMatchResult({ gameId, sessionId, sessionToken }));
         return;
       }
 
@@ -235,7 +306,7 @@ export function createRoomHttpHandler(
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
-          'Access-Control-Allow-Origin': '*',
+          ...buildSecurityHeaders(req, allowedOrigins),
         });
 
         const sendSse = (eventName, payload) => {
@@ -269,7 +340,7 @@ export function createRoomHttpHandler(
         const sessionId = url.searchParams.get('sessionId') || '';
         const token = url.searchParams.get('token') || '';
         const matches = activeHistoryService.getSessionHistory({ sessionId, token });
-        sendJson(res, 200, { sessionId, matches });
+        respond(req, res, 200, { sessionId, matches });
         return;
       }
 
@@ -279,14 +350,14 @@ export function createRoomHttpHandler(
         const sessionId = url.searchParams.get('sessionId') || '';
         const token = url.searchParams.get('token') || '';
         const match = activeHistoryService.getMatchDetail({ sessionId, token, matchId });
-        sendJson(res, 200, { match });
+        respond(req, res, 200, { match });
         return;
       }
 
       if (req.method === 'DELETE' && pathname === '/api/history') {
         const sessionId = url.searchParams.get('sessionId') || '';
         const token = url.searchParams.get('token') || '';
-        sendJson(res, 200, activeHistoryService.clearSessionHistory({ sessionId, token }));
+        respond(req, res, 200, activeHistoryService.clearSessionHistory({ sessionId, token }));
         return;
       }
 
@@ -296,11 +367,11 @@ export function createRoomHttpHandler(
 
         // Session history token binding
         if (pathname === '/api/sessions/history-token') {
-          sendJson(res, 200, activeHistoryService.issueOrVerifyHistoryToken(body.sessionId, body.existingToken || null));
+          respond(req, res, 200, activeHistoryService.issueOrVerifyHistoryToken(body.sessionId, body.existingToken || null));
           return;
         }
         if (pathname === '/api/history/clear') {
-          sendJson(res, 200, activeHistoryService.clearSessionHistory({
+          respond(req, res, 200, activeHistoryService.clearSessionHistory({
             sessionId: body.sessionId,
             token: body.token || body.sessionToken,
           }));
@@ -309,55 +380,55 @@ export function createRoomHttpHandler(
 
         // Room endpoints
         if (pathname === '/api/rooms/create') {
-          sendJson(res, 201, activeRoomBackend.createRoom(body));
+          respond(req, res, 201, activeRoomBackend.createRoom(body));
           return;
         }
         if (pathname === '/api/rooms/join') {
-          sendJson(res, 200, activeRoomBackend.joinRoom(body));
+          respond(req, res, 200, activeRoomBackend.joinRoom(body));
           return;
         }
         if (pathname === '/api/rooms/ready') {
-          sendJson(res, 200, activeRoomBackend.setReady(body));
+          respond(req, res, 200, activeRoomBackend.setReady(body));
           return;
         }
         if (pathname === '/api/rooms/leave') {
-          sendJson(res, 200, activeRoomBackend.leaveRoom(body));
+          respond(req, res, 200, activeRoomBackend.leaveRoom(body));
           return;
         }
         if (pathname === '/api/rooms/disconnect') {
-          sendJson(res, 200, activeRoomBackend.markDisconnected(body));
+          respond(req, res, 200, activeRoomBackend.markDisconnected(body));
           return;
         }
         if (pathname === '/api/rooms/reconnect') {
-          sendJson(res, 200, activeRoomBackend.reconnectRoom(body));
+          respond(req, res, 200, activeRoomBackend.reconnectRoom(body));
           return;
         }
         if (pathname === '/api/rooms/host/transfer') {
-          sendJson(res, 200, activeRoomBackend.transferHost(body));
+          respond(req, res, 200, activeRoomBackend.transferHost(body));
           return;
         }
         if (pathname === '/api/rooms/close') {
-          sendJson(res, 200, activeRoomBackend.closeRoom(body));
+          respond(req, res, 200, activeRoomBackend.closeRoom(body));
           return;
         }
         if (pathname === '/api/rooms/start') {
-          sendJson(res, 200, activeRoomBackend.startGame(body));
+          respond(req, res, 200, activeRoomBackend.startGame(body));
           return;
         }
         if (pathname === '/api/rooms/return-lobby') {
-          sendJson(res, 200, activeRoomBackend.returnToLobby(body));
+          respond(req, res, 200, activeRoomBackend.returnToLobby(body));
           return;
         }
         if (pathname === '/api/rooms/rematch') {
-          sendJson(res, 200, activeRoomBackend.rematch(body));
+          respond(req, res, 200, activeRoomBackend.rematch(body));
           return;
         }
         if (pathname === '/api/rooms/ai/add') {
-          sendJson(res, 200, activeRoomBackend.addAIPlayer(body));
+          respond(req, res, 200, activeRoomBackend.addAIPlayer(body));
           return;
         }
         if (pathname === '/api/rooms/ai/remove') {
-          sendJson(res, 200, activeRoomBackend.removeAIPlayer(body));
+          respond(req, res, 200, activeRoomBackend.removeAIPlayer(body));
           return;
         }
 
@@ -378,7 +449,7 @@ export function createRoomHttpHandler(
             quickChatId: body.quickChatId || null,
             emoteId: body.emoteId || null,
           });
-          sendJson(res, 201, { message });
+          respond(req, res, 201, { message });
           return;
         }
 
@@ -396,19 +467,19 @@ export function createRoomHttpHandler(
             messageId: body.messageId,
             reason: body.reason || 'inappropriate',
           });
-          sendJson(res, 200, result);
+          respond(req, res, 200, result);
           return;
         }
 
         // Game endpoints (Phase 6)
         if (pathname === '/api/games/solo') {
-          sendJson(res, 201, activeGameService.createSoloGame(body));
+          respond(req, res, 201, activeGameService.createSoloGame(body));
           return;
         }
 
         const gamePlayMatch = pathname.match(/^\/api\/games\/([a-z0-9_]+)\/play$/i);
         if (gamePlayMatch) {
-          sendJson(res, 200, activeGameService.submitHumanMove({
+          respond(req, res, 200, activeGameService.submitHumanMove({
             gameId: gamePlayMatch[1],
             sessionId: body.sessionId,
             sessionToken: body.sessionToken,
@@ -420,7 +491,7 @@ export function createRoomHttpHandler(
 
         const gamePassMatch = pathname.match(/^\/api\/games\/([a-z0-9_]+)\/pass$/i);
         if (gamePassMatch) {
-          sendJson(res, 200, activeGameService.submitHumanPass({
+          respond(req, res, 200, activeGameService.submitHumanPass({
             gameId: gamePassMatch[1],
             sessionId: body.sessionId,
             sessionToken: body.sessionToken,
@@ -431,7 +502,7 @@ export function createRoomHttpHandler(
 
         const gameDisconnectMatch = pathname.match(/^\/api\/games\/([a-z0-9_]+)\/disconnect$/i);
         if (gameDisconnectMatch) {
-          sendJson(res, 200, activeGameService.markPlayerDisconnected({
+          respond(req, res, 200, activeGameService.markPlayerDisconnected({
             gameId: gameDisconnectMatch[1],
             sessionId: body.sessionId,
             sessionToken: body.sessionToken,
@@ -441,7 +512,7 @@ export function createRoomHttpHandler(
 
         const gameReconnectMatch = pathname.match(/^\/api\/games\/([a-z0-9_]+)\/reconnect$/i);
         if (gameReconnectMatch) {
-          sendJson(res, 200, activeGameService.reconnectPlayer({
+          respond(req, res, 200, activeGameService.reconnectPlayer({
             gameId: gameReconnectMatch[1],
             sessionId: body.sessionId,
             sessionToken: body.sessionToken,
@@ -450,7 +521,7 @@ export function createRoomHttpHandler(
         }
       }
 
-      sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'Endpoint not found.' } });
+      respond(req, res, 404, { error: { code: 'NOT_FOUND', message: 'Endpoint not found.' } });
     } catch (error) {
       if (
         error instanceof BackendRoomError ||
@@ -458,10 +529,10 @@ export function createRoomHttpHandler(
         error instanceof ChatServiceError ||
         error instanceof MatchHistoryError
       ) {
-        sendJson(res, error.statusCode, { error: { code: error.code, message: error.message } });
+        respond(req, res, error.statusCode, { error: { code: error.code, message: error.message } });
         return;
       }
-      sendJson(res, 500, { error: { code: 'INTERNAL_ERROR', message: 'Unexpected multiplayer server error.' } });
+      respond(req, res, 500, { error: { code: 'INTERNAL_ERROR', message: 'Unexpected multiplayer server error.' } });
     }
   };
 
@@ -485,6 +556,10 @@ export function startRoomServer({
   matchHistoryService = null,
   aiThinkDelayMs = 550,
   autoScheduleAI = true,
+  corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS || '*',
+  apiRateLimitMax = 120,
+  apiRateLimitWindowMs = 10_000,
+  cleanupConfig = {},
   chatRateLimitMax = 5,
   chatRateLimitWindowMs = 5000,
   maxHistoryPerSession = 50,
@@ -519,6 +594,10 @@ export function startRoomServer({
     gameService: activeGameService,
     chatService: activeChatService,
     matchHistoryService: activeHistoryService,
+    corsAllowedOrigins,
+    apiRateLimitMax,
+    apiRateLimitWindowMs,
+    cleanupConfig,
   });
   const server = http.createServer(handler);
   server.on('close', () => handler.close());

@@ -130,20 +130,28 @@ export class RoomService {
     }
 
     const url = `${this._apiBaseUrl}${path}`;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12_000) : null;
     let response;
     try {
       response = await this._fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: controller?.signal,
       });
     } catch (err) {
+      const isTimeout = err?.name === 'AbortError';
       throw new AppError(err?.message || 'Room server unreachable', {
         category: ERROR_CATEGORIES.NETWORK,
-        code: 'NETWORK_UNREACHABLE',
-        userMessage: FRIENDLY_ERRORS.NETWORK_UNREACHABLE,
+        code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_UNREACHABLE',
+        userMessage: isTimeout
+          ? 'The room server took too long to respond. Please retry.'
+          : FRIENDLY_ERRORS.NETWORK_UNREACHABLE,
         cause: err,
       });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
 
     let data = {};

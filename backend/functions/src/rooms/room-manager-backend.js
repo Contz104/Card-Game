@@ -1096,4 +1096,66 @@ export class RoomManagerBackend {
     const { room } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
     return this._toPublicRoom(room);
   }
+
+  /**
+   * 11. CONFIGURABLE ABANDONED ROOM & EXPIRED SESSION CLEANUP (Phase 8 Section 5)
+   * Safely cleans up abandoned waiting rooms, stale closed rooms, and expired temporary sessions
+   * without arbitrarily deleting active human matches.
+   */
+  cleanupAbandonedRooms({
+    waitingTtlMs = 30 * 60 * 1000,      // 30 min idle waiting room
+    idleInGameTtlMs = 60 * 60 * 1000,   // 60 min all-human-offline game
+    closedRetentionMs = 5 * 60 * 1000,  // 5 min retention after room close
+    sessionTtlMs = 12 * 60 * 60 * 1000, // 12 hr expired guest session record
+  } = {}) {
+    const now = this._now();
+    const summary = { closedWaiting: 0, cancelledIdleGames: 0, purgedClosed: 0, prunedSessions: 0 };
+
+    for (const roomId of this._store.listActiveRoomIds()) {
+      const room = this._store.getRoom(roomId);
+      if (!room) continue;
+      const idleFor = now - (room.updatedAt || room.createdAt || now);
+
+      if (room.status === ROOM_STATUS.CLOSED) {
+        if (idleFor >= closedRetentionMs) {
+          this._chatService?.clearRoom?.(roomId);
+          this._store.deleteRoom(roomId);
+          this._subscribers.delete(roomId);
+          summary.purgedClosed += 1;
+        }
+        continue;
+      }
+
+      if (room.status === ROOM_STATUS.WAITING && idleFor >= waitingTtlMs) {
+        room.status = ROOM_STATUS.CLOSED;
+        room.updatedAt = now;
+        this._store.releaseRoomCode(room.roomCode);
+        this._store.getSecrets(roomId)?.tokenHashesBySession?.clear();
+        this._store.saveRoom(room);
+        this._emitRoomUpdate(room, LOBBY_EVENTS.ROOM_CLOSED, 'Room expired due to inactivity.');
+        summary.closedWaiting += 1;
+        continue;
+      }
+
+      if (room.status === ROOM_STATUS.IN_GAME && idleFor >= idleInGameTtlMs) {
+        const humans = [1, 2, 3, 4].map((s) => room.players[s]).filter((p) => p && !p.isAI);
+        const allHumansOffline = humans.length === 0 || humans.every((p) => p.connectionStatus !== 'online');
+        if (allHumansOffline) {
+          if (room.gameState?.gameId) {
+            this._gameService?.cancelGame?.(room.gameState.gameId, 'abandoned_timeout');
+          }
+          room.status = ROOM_STATUS.CLOSED;
+          room.updatedAt = now;
+          this._store.releaseRoomCode(room.roomCode);
+          this._store.getSecrets(roomId)?.tokenHashesBySession?.clear();
+          this._store.saveRoom(room);
+          this._emitRoomUpdate(room, LOBBY_EVENTS.ROOM_CLOSED, 'Abandoned match closed due to inactivity.');
+          summary.cancelledIdleGames += 1;
+        }
+      }
+    }
+
+    summary.prunedSessions = this._store.pruneExpiredSessions(sessionTtlMs, now);
+    return summary;
+  }
 }

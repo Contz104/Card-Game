@@ -108,6 +108,7 @@ export function renderGameTablePage({
       onLeaveTable: handleLeave,
       onViewResults: () => onNavigate('results'),
     });
+    cleanups.push(() => tableApi?.destroy?.());
     container.appendChild(tableApi.element);
 
     if (chatService) {

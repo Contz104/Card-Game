@@ -1,6 +1,6 @@
 # BIG TWO CLUB
 
-**Live Website:** https://contz104.github.io/Card-Game/#home
+**Play Live:** https://contz104.github.io/Card-Game/
 
 Browser-based online multiplayer playing card platform by **CONTZ104 / Starless Studio** featuring **Malaysian Big Two (Dai Di)** in a **2D Pixel Art — Black & Gold + Mystic Purple** visual theme.
 
@@ -36,3 +36,6 @@ BIG TWO CLUB has **no registration, no login/logout, no email/password authentic
 - [Room Communication & Chat Security](docs/COMMUNICATION_SYSTEM.md)
 - [Phase 7 Integration Guide](docs/PHASE7_INTEGRATION_GUIDE.md)
 - [Phase 8 Integration Guide](docs/PHASE8_INTEGRATION_GUIDE.md)
+- [Security Audit & Data Privacy Report](docs/SECURITY_AUDIT_REPORT.md)
+- [Performance, Stability, AI & Compatibility Report](docs/PERFORMANCE_AND_STABILITY_REPORT.md)
+- [Production Deployment & Troubleshooting Guide](docs/DEPLOYMENT_AND_OPERATIONS_GUIDE.md)

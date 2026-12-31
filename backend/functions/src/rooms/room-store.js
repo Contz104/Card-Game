@@ -69,6 +69,26 @@ export class RoomStore {
     return Array.from(this._rooms.keys());
   }
 
+  deleteRoom(roomId) {
+    const room = this._rooms.get(roomId);
+    if (room?.roomCode && this._roomCodes.get(room.roomCode) === roomId) {
+      this._roomCodes.delete(room.roomCode);
+    }
+    this._rooms.delete(roomId);
+    this._roomSecrets.delete(roomId);
+  }
+
+  pruneExpiredSessions(maxAgeMs, now = Date.now()) {
+    let removed = 0;
+    for (const [sid, rec] of this._sessions.entries()) {
+      if (!rec.currentRoom && typeof rec.lastActiveAt === 'number' && now - rec.lastActiveAt >= maxAgeMs) {
+        this._sessions.delete(sid);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
   _mirrorRoom(room) {
     if (!this._rtdbMirror) return;
     this._rtdbMirror.writeRoom?.(room.roomId, room);

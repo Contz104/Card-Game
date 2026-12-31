@@ -1,6 +1,7 @@
 /**
  * BIG TWO CLUB — Application Orchestrator (app.js)
- * Phase 1 Anonymous Guest Architecture (NO Firebase Auth, NO Login/Profile).
+ * Phase 2 UI integrated cleanly onto Phase 1 Anonymous Guest Foundation.
+ * Zero Firebase Auth, zero login/registration, zero player profile/accounts.
  */
 
 import { ConfigManager } from '../config/config-manager.js';
@@ -11,15 +12,26 @@ import { Logger } from '../core/logger.js';
 import { FirebaseAppService, FIREBASE_STATUS } from '../services/firebase/firebase-app.js';
 import { FirebaseDatabaseService } from '../services/firebase/firebase-database.js';
 import { SessionManager } from '../services/session/session-manager.js';
+import { SettingsManager } from '../services/settings/settings-manager.js';
 import { RoomServiceBoundary } from '../services/room/room-service-boundary.js';
 import { GameModeRegistry } from '../game-modes/registry/game-mode-registry.js';
 import { MALAYSIAN_BIG_TWO_MODE } from '../game-modes/big-two/index.js';
 import { AssetManager } from '../assets/asset-manager.js';
 import { NotificationManager } from '../components/notification-manager.js';
+import { LoadingScreen } from '../components/loading-screen.js';
+import { ConfirmationModal } from '../components/confirmation-modal.js';
+import { CreateRoomModal } from '../components/create-room-modal.js';
+import { JoinRoomModal } from '../components/join-room-modal.js';
+import { SettingsModal } from '../components/settings-modal.js';
+import { renderHeaderMarkup, renderMobileNavMarkup, syncActiveNav } from '../components/responsive-navigation.js';
+import { renderMainMenu } from '../components/main-menu.js';
+import { renderGameModesPage } from '../pages/game-modes-page.js';
+import { renderHelpRulesPage } from '../pages/help-rules-page.js';
 import { LifecycleManager } from './lifecycle.js';
 import { detectDeviceProfile } from '../utils/device-detection.js';
 import { escapeHtml } from '../utils/formatters.js';
-import { renderFoundationPage } from '../pages/foundation-page.js';
+
+const VALID_ROUTES = new Set(['home', 'game-modes', 'help']);
 
 export class BigTwoClubApp {
   constructor({ envOverrides = null, firebaseSdk = null, storage = undefined } = {}) {
@@ -34,6 +46,7 @@ export class BigTwoClubApp {
     this.eventBus = new EventBus();
     this.errorHandler = new ErrorHandler({ logger: this.logger, eventBus: this.eventBus });
     this.notifications = new NotificationManager();
+    this.settingsManager = new SettingsManager({ storage, eventBus: this.eventBus });
 
     this.sessionManager = new SessionManager({
       storage,
@@ -63,9 +76,29 @@ export class BigTwoClubApp {
     });
     this.assetManager = new AssetManager({ logger: this.logger.child('assets') });
 
+    this.loadingScreen = new LoadingScreen({ totalSteps: 5, assetManager: this.assetManager });
+    this.confirmationModal = new ConfirmationModal();
+    this.createRoomModal = new CreateRoomModal({
+      sessionManager: this.sessionManager,
+      gameModeRegistry: this.gameModeRegistry,
+      notifications: this.notifications,
+      confirmationModal: this.confirmationModal,
+    });
+    this.joinRoomModal = new JoinRoomModal({
+      sessionManager: this.sessionManager,
+      notifications: this.notifications,
+      confirmationModal: this.confirmationModal,
+    });
+    this.settingsModal = new SettingsModal({
+      settingsManager: this.settingsManager,
+      notifications: this.notifications,
+      confirmationModal: this.confirmationModal,
+    });
+
     this.stateManager = new StateManager({
       appStatus: 'booting',
       firebaseStatus: FIREBASE_STATUS.UNINITIALIZED,
+      activeRoute: 'home',
       session: null,
       sessionRestored: false,
       device: detectDeviceProfile(),
@@ -78,31 +111,73 @@ export class BigTwoClubApp {
       errorHandler: this.errorHandler,
       logger: this.logger,
     });
+
+    this._rootEl = null;
   }
 
-  async start({ rootEl = null, notificationRootEl = null, envOverrides = null } = {}) {
-    this.logger.info(`Booting ${this.config.projectName} v${this.config.version} (${this.config.identityModel})`);
+  resolveRoute(rawHash) {
+    const cleaned = String(rawHash || '').replace(/^#\/?/, '').split('?')[0].trim().toLowerCase();
+    return VALID_ROUTES.has(cleaned) ? cleaned : 'home';
+  }
 
-    // 1. Initialize Firebase Realtime Database (when env config is supplied)
+  navigate(route, { updateHash = true } = {}) {
+    const resolved = this.resolveRoute(route);
+    this.stateManager.update({ activeRoute: resolved }, { source: 'navigation' });
+    if (updateHash && typeof window !== 'undefined' && window.location.hash !== `#${resolved}`) {
+      window.location.hash = `#${resolved}`;
+    }
+    this._renderRoute(resolved);
+    syncActiveNav(resolved);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' });
+    this.eventBus.emit('navigation:changed', { route: resolved });
+  }
+
+  openModal(modalName) {
+    this.createRoomModal.close();
+    this.joinRoomModal.close();
+    this.settingsModal.close();
+
+    if (modalName === 'create-room') this.createRoomModal.open();
+    else if (modalName === 'join-room') this.joinRoomModal.open();
+    else if (modalName === 'settings') this.settingsModal.open();
+  }
+
+  async start({
+    rootEl = null,
+    notificationRootEl = null,
+    modalRootEl = null,
+    confirmModalRootEl = null,
+    envOverrides = null,
+  } = {}) {
+    if (rootEl) {
+      this.settingsManager.applyToDocument();
+      this.loadingScreen.mount();
+    }
+
+    // Step 1: Firebase RTDB initialization
     const fb = this.firebaseApp.initialize({ envOverrides });
     this.stateManager.update({ firebaseStatus: fb.status }, { source: 'startup:firebase' });
+    this.loadingScreen.setProgress(1, 'Checked Firebase Realtime Database...');
 
-    // 2. Restore or create anonymous guest session locally
+    // Step 2: Anonymous Guest Session restoration / creation
     const sessionInit = this.sessionManager.initializeSession();
     this.stateManager.update(
       { session: sessionInit.session, sessionRestored: sessionInit.restored },
       { source: 'startup:session' }
     );
+    this.loadingScreen.setProgress(2, 'Prepared anonymous guest session...');
 
-    // 3. Register Malaysian Big Two in modular Game Mode Registry
+    // Step 3: Game Mode Registry
     if (!this.gameModeRegistry.has(MALAYSIAN_BIG_TWO_MODE.id)) {
       this.gameModeRegistry.register(MALAYSIAN_BIG_TWO_MODE);
     }
+    this.loadingScreen.setProgress(3, 'Registered Malaysian Big Two...');
 
-    // 4. Preload core pixel-art assets
+    // Step 4: Preload pixel-art assets
     await this.assetManager.preloadAll();
+    this.loadingScreen.setProgress(4, 'Loaded pixel-art assets...');
 
-    // 5. Wire error notifications & render Phase 1 technical foundation shell
+    // Step 5: Mount responsive shell, modals, and initial route
     this.eventBus.subscribe('error:reported', ({ userMessage }) => {
       this.notifications.error(userMessage);
     });
@@ -111,13 +186,24 @@ export class BigTwoClubApp {
     this.stateManager.update({ appStatus: finalStatus }, { source: 'startup:complete' });
 
     if (rootEl) {
+      this._rootEl = rootEl;
       this.notifications.attach(notificationRootEl);
+      this.confirmationModal.attach(confirmModalRootEl);
+      this.createRoomModal.attach(modalRootEl);
+      this.joinRoomModal.attach(modalRootEl);
+      this.settingsModal.attach(modalRootEl);
       this.lifecycle.attach();
       this._renderShell(rootEl);
-      this.stateManager.subscribe(() => this._renderMain(rootEl));
+      this._bindDelegatedEvents();
+
+      const initialRoute = typeof window !== 'undefined' ? this.resolveRoute(window.location.hash) : 'home';
+      this.navigate(initialRoute, { updateHash: typeof window !== 'undefined' && !window.location.hash });
+
+      this.loadingScreen.setProgress(5, 'Welcome to BIG TWO CLUB!');
+      this.loadingScreen.hide();
     }
 
-    this.logger.info(`Phase 1 foundation ready (${finalStatus}).`);
+    this.logger.info(`Application ready (${finalStatus}).`);
     return {
       status: finalStatus,
       firebaseStatus: fb.status,
@@ -126,57 +212,64 @@ export class BigTwoClubApp {
     };
   }
 
-  _renderShell(rootEl) {
-    const state = this.stateManager.getState();
-    const isFbReady = state.firebaseStatus === FIREBASE_STATUS.INITIALIZED;
+  _bindDelegatedEvents() {
+    if (typeof document === 'undefined') return;
+    document.addEventListener('click', (event) => {
+      const routeTrigger = event.target.closest('[data-route]');
+      if (routeTrigger) {
+        event.preventDefault();
+        this.navigate(routeTrigger.getAttribute('data-route'));
+        return;
+      }
+      const modalTrigger = event.target.closest('[data-open-modal]');
+      if (modalTrigger) {
+        event.preventDefault();
+        this.openModal(modalTrigger.getAttribute('data-open-modal'));
+      }
+    });
 
-    rootEl.innerHTML = `
-      <div class="app-shell">
-        <header class="site-header" role="banner">
-          <div class="site-header__inner">
-            <div class="brand-lockup">
-              <img
-                src="${this.assetManager.getUrl('logoMark')}"
-                alt="BIG TWO CLUB pixel-art emblem"
-                class="pixel-art"
-                width="36"
-                height="36"
-              />
-              <div>
-                <span class="brand-lockup__title">${escapeHtml(this.config.projectName)}</span>
-                <span class="brand-lockup__sub">${escapeHtml(this.config.studio.toUpperCase())} · PHASE 1 FOUNDATION</span>
-              </div>
-            </div>
-
-            <span id="firebase-status-pill" class="status-pill ${isFbReady ? 'status-pill--ready' : ''}">
-              <span class="status-pill__dot" aria-hidden="true"></span>
-              <span class="status-pill__label">${isFbReady ? 'RTDB Configured' : 'Local Foundation'}</span>
-            </span>
-          </div>
-        </header>
-
-        <main id="app-main" class="app-main" tabindex="-1"></main>
-
-        <footer class="site-footer" role="contentinfo">
-          <div class="site-footer__inner">
-            <span>${escapeHtml(this.config.projectName)} · v${escapeHtml(this.config.version)}</span>
-            <span>Anonymous Guest Architecture · No Login / No Accounts · Starless Studio</span>
-          </div>
-        </footer>
-      </div>
-    `;
-
-    this._renderMain(rootEl);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('hashchange', () => {
+        const next = this.resolveRoute(window.location.hash);
+        if (next !== this.stateManager.getState().activeRoute) {
+          this.navigate(next, { updateHash: false });
+        }
+      });
+    }
   }
 
-  _renderMain(rootEl) {
-    const mainEl = rootEl.querySelector('#app-main');
+  _renderShell(rootEl) {
+    const firebaseReady = this.stateManager.getState().firebaseStatus === FIREBASE_STATUS.INITIALIZED;
+    rootEl.innerHTML = `
+      <div class="app-shell">
+        ${renderHeaderMarkup({ config: this.config, firebaseReady, assetManager: this.assetManager })}
+        <main id="app-main" class="app-main" tabindex="-1" aria-live="polite"></main>
+        <footer class="site-footer" role="contentinfo">
+          <div class="site-footer__inner">
+            <span>${escapeHtml(this.config.projectName)} · Starless Studio</span>
+            <span>Anonymous Guest Card Club · Social Play Only</span>
+          </div>
+        </footer>
+        ${renderMobileNavMarkup()}
+      </div>
+    `;
+  }
+
+  _renderRoute(route) {
+    if (!this._rootEl) return;
+    const mainEl = this._rootEl.querySelector('#app-main');
     if (!mainEl) return;
-    mainEl.innerHTML = renderFoundationPage({
-      config: this.config,
-      state: this.stateManager.getState(),
-      gameModes: this.gameModeRegistry.listAllWithReservedSlots(),
-      assetManager: this.assetManager,
-    });
+    mainEl.innerHTML = '';
+
+    if (route === 'game-modes') {
+      mainEl.innerHTML = renderGameModesPage({
+        gameModeRegistry: this.gameModeRegistry,
+        assetManager: this.assetManager,
+      });
+    } else if (route === 'help') {
+      mainEl.appendChild(renderHelpRulesPage({ assetManager: this.assetManager }));
+    } else {
+      mainEl.innerHTML = renderMainMenu({ config: this.config, assetManager: this.assetManager });
+    }
   }
 }

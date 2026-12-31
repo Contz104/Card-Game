@@ -1,6 +1,6 @@
 /**
  * BIG TWO CLUB — Entry Point (src/main.js)
- * Loads base styles first and responsive.css LAST so mobile breakpoints win cleanly.
+ * Loads base styles first and responsive.css LAST so responsive overrides always win.
  */
 
 import './styles/main.css';
@@ -14,6 +14,8 @@ if (typeof document !== 'undefined') {
   const boot = () => {
     app.start({
       rootEl: document.getElementById('app'),
+      modalRootEl: document.getElementById('modal-root'),
+      confirmModalRootEl: document.getElementById('confirm-modal-root'),
       notificationRootEl: document.getElementById('notification-root'),
     });
   };

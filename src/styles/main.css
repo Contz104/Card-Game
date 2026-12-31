@@ -1,6 +1,7 @@
 @import './reset.css';
 @import './variables.css';
 @import './typography.css';
+@import './components.css';
 
 body.btc-body {
   background-color: var(--btc-bg);
@@ -68,21 +69,31 @@ body.btc-body {
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .brand-lockup__title {
   font-family: var(--font-pixel);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--btc-gold);
   display: block;
 }
 
 .brand-lockup__sub {
   font-family: var(--font-pixel-ui);
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   color: var(--btc-grey);
   display: block;
   margin-top: 2px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
 }
 
 .app-main {
@@ -147,6 +158,12 @@ body.btc-body {
   color: var(--btc-white);
 }
 
+.pixel-badge--success {
+  border-color: var(--btc-success);
+  background-color: rgba(99, 184, 121, 0.15);
+  color: var(--btc-success);
+}
+
 .pixel-badge--muted {
   border-color: var(--btc-grey);
   background-color: rgba(133, 129, 140, 0.14);
@@ -175,10 +192,6 @@ body.btc-body {
 
 .status-pill--ready .status-pill__dot {
   background-color: var(--btc-success);
-}
-
-.status-pill--error .status-pill__dot {
-  background-color: var(--btc-error);
 }
 
 .btc-stack {
@@ -224,33 +237,15 @@ body.btc-body {
   word-break: break-word;
 }
 
-.mode-slot {
-  padding: var(--space-3);
-  background-color: var(--btc-surface-elevated);
-  border: 2px solid var(--btc-border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mode-slot--primary {
-  border-color: var(--btc-gold);
-}
-
-.mode-slot--reserved {
-  border-style: dashed;
-  opacity: 0.78;
-}
-
 .notification-root {
   position: fixed;
   right: var(--space-4);
   bottom: var(--space-4);
-  z-index: 100;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: min(360px, calc(100vw - 32px));
+  max-width: min(380px, calc(100vw - 32px));
 }
 
 .btc-notice {
@@ -260,10 +255,16 @@ body.btc-body {
   padding: var(--space-3) var(--space-4);
   background-color: var(--btc-black);
   border: 2px solid var(--btc-gold);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.85);
   font-size: 0.86rem;
+  animation: btcFadeIn var(--anim-duration) ease-out;
 }
 
 .btc-notice--error { border-color: var(--btc-error); }
 .btc-notice--success { border-color: var(--btc-success); }
-.btc-notice__tag { font-family: var(--font-pixel-ui); font-size: 0.72rem; color: var(--btc-gold); }
-.btc-notice__close { margin-left: auto; background: none; border: none; color: var(--btc-grey); cursor: pointer; }
+.btc-notice--info { border-color: var(--btc-purple-bright); }
+.btc-notice__tag { font-family: var(--font-pixel-ui); font-size: 0.72rem; color: var(--btc-gold); flex-shrink: 0; }
+.btc-notice--error .btc-notice__tag { color: var(--btc-error); }
+.btc-notice--success .btc-notice__tag { color: var(--btc-success); }
+.btc-notice--info .btc-notice__tag { color: var(--btc-purple-bright); }
+.btc-notice__close { margin-left: auto; background: none; border: none; color: var(--btc-grey); cursor: pointer; padding: 4px 6px; }

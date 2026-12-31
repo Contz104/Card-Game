@@ -6,6 +6,7 @@
   --btc-surface-elevated: #221C2E;
   --btc-gold: #D6AD55;
   --btc-gold-highlight: #F1D48A;
+  --btc-gold-dim: #8E6D28;
   --btc-purple: #7137A8;
   --btc-purple-bright: #9857D8;
   --btc-purple-dark: #241535;
@@ -29,8 +30,11 @@
 
   --container-max: 1120px;
   --page-gutter: 24px;
-  --header-height: 64px;
+  --header-height: 66px;
+  --mobile-nav-height: 64px;
   --touch-target-min: 44px;
+  --transition-fast: 120ms steps(3, end);
+  --anim-duration: 200ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -38,6 +42,44 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+body.ui-compact {
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 22px;
+}
+
+body.ui-no-pixel-fx {
+  background-image: none !important;
+}
+
+body.ui-no-pixel-fx .pixel-panel {
+  box-shadow: none;
+}
+
+body.a11y-high-contrast {
+  --btc-bg: #050507;
+  --btc-surface: #0F0C15;
+  --btc-surface-elevated: #171222;
+  --btc-border: #D6AD55;
+  --btc-grey: #C4C0CE;
+}
+
+body.anim-subtle {
+  --anim-duration: 90ms;
+}
+
+body.anim-off *,
+body.anim-off *::before,
+body.anim-off *::after,
+body.a11y-reduced-motion *,
+body.a11y-reduced-motion *::before,
+body.a11y-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }

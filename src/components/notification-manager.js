@@ -56,3 +56,5 @@ export class NotificationManager {
   warning(msg, opts) { return this.notify(msg, { ...opts, variant: 'warning' }); }
   error(msg, opts) { return this.notify(msg, { ...opts, variant: 'error' }); }
 }
+
+export { NotificationManager as NotificationToast };

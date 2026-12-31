@@ -1,12 +1,13 @@
 {
   "name": "big-two-club",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "BIG TWO CLUB — Anonymous Guest Multiplayer Card Game Platform (Malaysian Big Two) by Starless Studio",
   "author": "CONTZ104 (Starless Studio)",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node backend/functions/src/server.js",
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js"

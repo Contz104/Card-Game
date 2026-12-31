@@ -1,29 +1,28 @@
 /**
  * BIG TWO CLUB — Join Room Modal Component (join-room-modal.js)
- * Phase 3 Integration: Shares PlayerNameManager + PlayerNameInput with CreateRoomModal
- * so temporary player names persist smoothly across navigation without creating accounts.
+ * Phase 4: Validates Player Name + Room Code (+ optional Private Passcode),
+ * joins via authoritative RoomService.joinRoom(), and redirects to live Lobby.
  */
 
 import { createPlayerNameInput } from './player-name-input.js';
 import { renderSessionLoadingIndicator } from './session-loading-indicator.js';
 import { validateRoomCode } from '../utils/validators.js';
-import { SESSION_STATES } from '../services/session/session-manager.js';
 
 export class JoinRoomModal {
   constructor({
     rootEl = null,
     sessionManager,
     playerNameManager,
-    sessionSync = null,
+    roomService,
     notifications,
-    confirmationModal,
+    onRoomEntered = null,
   } = {}) {
     this._rootEl = rootEl;
     this._sessions = sessionManager;
     this._playerNames = playerNameManager;
-    this._sessionSync = sessionSync;
+    this._roomService = roomService;
     this._notifications = notifications;
-    this._confirm = confirmationModal;
+    this._onRoomEntered = onRoomEntered;
     this._prevFocus = null;
     this._isOpen = false;
     this._onKeyDown = (e) => {
@@ -78,6 +77,19 @@ export class JoinRoomModal {
               <span id="jr-code-error" class="btc-field__error" role="alert" hidden></span>
             </div>
 
+            <div class="btc-field">
+              <label class="btc-field__label" for="jr-passcode-input">Room Passcode (If Private Room Requires One)</label>
+              <input
+                id="jr-passcode-input"
+                name="passcode"
+                type="text"
+                class="btc-input"
+                maxlength="20"
+                autocomplete="off"
+                placeholder="Leave blank if room has no passcode"
+              />
+            </div>
+
             <div id="jr-loading-slot" hidden></div>
 
             <div class="modal-card__footer">
@@ -97,6 +109,7 @@ export class JoinRoomModal {
     this._rootEl.querySelector('#jr-name-slot').appendChild(nameField.element);
 
     const codeInput = this._rootEl.querySelector('#jr-code-input');
+    const passcodeInput = this._rootEl.querySelector('#jr-passcode-input');
     const codeError = this._rootEl.querySelector('#jr-code-error');
     const loadingSlot = this._rootEl.querySelector('#jr-loading-slot');
     const submitBtn = this._rootEl.querySelector('#jr-submit-btn');
@@ -116,7 +129,7 @@ export class JoinRoomModal {
     });
     this._rootEl.querySelectorAll('[data-modal-close="true"]').forEach((btn) => btn.addEventListener('click', () => this.close()));
 
-    this._rootEl.querySelector('#join-room-modal-form')?.addEventListener('submit', (event) => {
+    this._rootEl.querySelector('#join-room-modal-form')?.addEventListener('submit', async (event) => {
       event.preventDefault();
       const nameCheck = nameField.validate();
       if (!nameCheck.valid) {
@@ -138,26 +151,30 @@ export class JoinRoomModal {
       codeInput.value = codeCheck.normalized;
       codeError.hidden = true;
       codeInput.classList.remove('btc-input--invalid');
-
-      const { session } = this._playerNames.applyPlayerName(nameCheck.normalized);
-      this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
-      this._sessionSync?.prepareSyncEnvelope(this._sessions.getSession());
+      this._playerNames.applyPlayerName(nameCheck.normalized);
 
       nameField.setLoading(true);
       submitBtn.disabled = true;
       loadingSlot.hidden = false;
-      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: 'Validating guest entry...' });
+      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: `Joining room ${codeCheck.normalized}...` });
 
-      window.setTimeout(() => {
-        this._sessions.setSessionStatus(SESSION_STATES.GUEST_READY);
-        this.close();
-        this._confirm.open({
-          badge: 'Phase 4 Pending',
-          title: 'Guest Session Ready — Room Joining Unlocks in Phase 4',
-          message: `Temporary guest name "${session.playerName}" and code "${codeCheck.normalized}" passed validation. Server-validated room lookup and joining will be implemented in Phase 4.`,
-          confirmLabel: 'Understood',
+      try {
+        const res = await this._roomService.joinRoom({
+          playerName: nameCheck.normalized,
+          roomCode: codeCheck.normalized,
+          passcode: passcodeInput.value,
         });
-      }, 180);
+        this.close();
+        this._notifications.success(`Joined room ${res.room.roomCode} (Seat ${res.seatNumber})!`);
+        if (typeof this._onRoomEntered === 'function') this._onRoomEntered(res.room);
+      } catch (err) {
+        nameField.setLoading(false);
+        submitBtn.disabled = false;
+        loadingSlot.hidden = true;
+        codeError.textContent = err.userMessage || err.message;
+        codeError.hidden = false;
+        this._notifications.error(err.userMessage || err.message);
+      }
     });
 
     document.addEventListener('keydown', this._onKeyDown);

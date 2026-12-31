@@ -18,6 +18,10 @@ export const ASSET_MANIFEST = Object.freeze({
   suitSpade: new URL('./icons/suit-spade.svg', import.meta.url).href,
   loadingCard: new URL('./pixel-art/loading-card.svg', import.meta.url).href,
   menuOrnament: new URL('./pixel-art/menu-ornament.svg', import.meta.url).href,
+  seat1: new URL('./pixel-art/seat-1.svg', import.meta.url).href,
+  seat2: new URL('./pixel-art/seat-2.svg', import.meta.url).href,
+  seat3: new URL('./pixel-art/seat-3.svg', import.meta.url).href,
+  seat4: new URL('./pixel-art/seat-4.svg', import.meta.url).href,
 });
 
 export class AssetManager {

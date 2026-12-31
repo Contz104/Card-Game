@@ -1,7 +1,7 @@
 /**
  * BIG TWO CLUB — Application Orchestrator (app.js)
- * Phase 3 Integration: Complete Anonymous Guest System + Player Name Manager
- * wired into Phase 1 Core + Phase 2 UI (NO Firebase Auth, NO Login, NO Profile).
+ * Phase 4: Integrates real-time RoomService, 4-seat Lobby, automatic reconnection,
+ * and Lobby -> Game transition onto Phase 1–3 Anonymous Guest architecture.
  */
 
 import { ConfigManager } from '../config/config-manager.js';
@@ -15,7 +15,7 @@ import { SESSION_EVENTS, SessionManager } from '../services/session/session-mana
 import { PlayerNameManager } from '../services/session/player-name-manager.js';
 import { FirebaseSessionSyncService } from '../services/session/firebase-session-sync.js';
 import { SettingsManager } from '../services/settings/settings-manager.js';
-import { RoomServiceBoundary } from '../services/room/room-service-boundary.js';
+import { RoomService } from '../services/room/room-service.js';
 import { GameModeRegistry } from '../game-modes/registry/game-mode-registry.js';
 import { MALAYSIAN_BIG_TWO_MODE } from '../game-modes/big-two/index.js';
 import { AssetManager } from '../assets/asset-manager.js';
@@ -32,14 +32,16 @@ import { renderHeaderMarkup, renderMobileNavMarkup, syncActiveNav } from '../com
 import { renderMainMenu } from '../components/main-menu.js';
 import { renderGameModesPage } from '../pages/game-modes-page.js';
 import { renderHelpRulesPage } from '../pages/help-rules-page.js';
+import { renderLobbyPage } from '../pages/lobby-page.js';
+import { renderGamePlaceholderPage } from '../pages/game-placeholder-page.js';
 import { LifecycleManager } from './lifecycle.js';
 import { detectDeviceProfile } from '../utils/device-detection.js';
 import { escapeHtml } from '../utils/formatters.js';
 
-const VALID_ROUTES = new Set(['home', 'game-modes', 'help']);
+const VALID_ROUTES = new Set(['home', 'game-modes', 'help', 'lobby', 'game']);
 
 export class BigTwoClubApp {
-  constructor({ envOverrides = null, firebaseSdk = null, storage = undefined } = {}) {
+  constructor({ envOverrides = null, firebaseSdk = null, storage = undefined, roomApiBaseUrl = null } = {}) {
     this.configManager = new ConfigManager(envOverrides);
     this.config = this.configManager.getAll();
 
@@ -78,9 +80,11 @@ export class BigTwoClubApp {
       databaseService: this.databaseService,
       logger: this.logger.child('session-sync'),
     });
-    this.roomService = new RoomServiceBoundary({
-      databaseService: this.databaseService,
+    this.roomService = new RoomService({
+      apiBaseUrl: roomApiBaseUrl,
       sessionManager: this.sessionManager,
+      databaseService: this.databaseService,
+      eventBus: this.eventBus,
       logger: this.logger.child('room'),
     });
 
@@ -101,17 +105,17 @@ export class BigTwoClubApp {
     this.createRoomModal = new CreateRoomModal({
       sessionManager: this.sessionManager,
       playerNameManager: this.playerNameManager,
-      sessionSync: this.sessionSync,
+      roomService: this.roomService,
       gameModeRegistry: this.gameModeRegistry,
       notifications: this.notifications,
-      confirmationModal: this.confirmationModal,
+      onRoomEntered: () => this.navigate('lobby'),
     });
     this.joinRoomModal = new JoinRoomModal({
       sessionManager: this.sessionManager,
       playerNameManager: this.playerNameManager,
-      sessionSync: this.sessionSync,
+      roomService: this.roomService,
       notifications: this.notifications,
-      confirmationModal: this.confirmationModal,
+      onRoomEntered: () => this.navigate('lobby'),
     });
     this.settingsModal = new SettingsModal({
       settingsManager: this.settingsManager,
@@ -125,6 +129,7 @@ export class BigTwoClubApp {
       activeRoute: 'home',
       session: null,
       sessionRestored: false,
+      activeRoom: null,
       device: detectDeviceProfile(),
     });
 
@@ -202,8 +207,8 @@ export class BigTwoClubApp {
     await this.assetManager.preloadAll();
     this.loadingScreen.setProgress(4, 'Loaded pixel-art assets...');
 
-    // Step 5: Mount shell, session listeners, modals, and initial route
-    this._wireSessionEvents();
+    // Step 5: Wire events, render shell, attempt room reconnection if tab refreshed inside room
+    this._wireEvents();
 
     const finalStatus = fb.status === FIREBASE_STATUS.INITIALIZED ? 'ready_firebase' : 'ready_local_foundation';
     this.stateManager.update({ appStatus: finalStatus }, { source: 'startup:complete' });
@@ -222,19 +227,27 @@ export class BigTwoClubApp {
       this.sessionExpiredNotification.attach(bannerRoot);
       this.sessionExpiredNotification.init();
 
-      // Surface graceful storage warning if browser storage is blocked/unavailable
       if (!this.sessionManager.isStorageAvailable() && bannerRoot) {
         bannerRoot.appendChild(
           createSessionErrorMessage({
             title: 'Temporary Memory Session',
-            message: 'Browser storage is restricted. Your guest session works now, but refreshing the page will start a new session.',
+            message: 'Browser storage is restricted. Your guest session works now, but refreshing the page starts a fresh session.',
           })
         );
       }
 
       this._bindDelegatedEvents();
 
-      const initialRoute = typeof window !== 'undefined' ? this.resolveRoute(window.location.hash) : 'home';
+      // Attempt automatic reconnection if tab refreshed while seated in a room
+      let initialRoute = typeof window !== 'undefined' ? this.resolveRoute(window.location.hash) : 'home';
+      if (sessionInit.session?.currentRoom && this.roomService.getSessionToken()) {
+        const rec = await this.roomService.attemptReconnect();
+        if (rec.reconnected && rec.room) {
+          initialRoute = rec.room.status === 'in_game' ? 'game' : 'lobby';
+          this.notifications.success(`Reconnected to room ${rec.room.roomCode}!`);
+        }
+      }
+
       this.navigate(initialRoute, { updateHash: typeof window !== 'undefined' && !window.location.hash });
 
       this.loadingScreen.setProgress(5, 'Welcome to BIG TWO CLUB!');
@@ -250,12 +263,12 @@ export class BigTwoClubApp {
     };
   }
 
-  _wireSessionEvents() {
+  _wireEvents() {
     this.eventBus.subscribe('error:reported', ({ userMessage }) => {
       this.notifications.error(userMessage);
     });
 
-    const syncSessionToUi = () => {
+    const syncSessionUi = () => {
       const current = this.sessionManager.getSession();
       this.stateManager.update({ session: current }, { source: 'session:event' });
       const slot = this._rootEl?.querySelector('#guest-session-status-slot');
@@ -276,8 +289,47 @@ export class BigTwoClubApp {
       SESSION_EVENTS.SESSION_CLEARED,
       'session:connection',
     ]) {
-      this.eventBus.subscribe(evt, syncSessionToUi);
+      this.eventBus.subscribe(evt, syncSessionUi);
     }
+
+    // Real-time room updates
+    this.eventBus.subscribe('room:updated', (room) => {
+      this.stateManager.update({ activeRoom: room }, { source: 'room:updated' });
+      const route = this.stateManager.getState().activeRoute;
+      if (route === 'lobby' || route === 'game') {
+        this._renderRoute(route);
+      }
+    });
+
+    this.eventBus.subscribe('room:event', (ev) => {
+      if (ev?.message) {
+        this.notifications.info(ev.message);
+      }
+    });
+
+    this.eventBus.subscribe('room:game_started', () => {
+      this.notifications.success('All 4 players ready — Match starting!');
+      this.navigate('game');
+    });
+
+    this.eventBus.subscribe('room:closed', () => {
+      this.notifications.warning('This room was closed.');
+      this.navigate('home');
+    });
+
+    // Reconnect automatically when browser returns online
+    this.eventBus.subscribe('network:online', async () => {
+      if (this.roomService.isInRoom() || this.sessionManager.getSession()?.currentRoom) {
+        const res = await this.roomService.attemptReconnect();
+        if (res.reconnected) {
+          this.notifications.success('Reconnected to room!');
+        }
+      }
+    });
+
+    this.eventBus.subscribe('network:offline', () => {
+      this.roomService.reportDisconnect();
+    });
   }
 
   _bindDelegatedEvents() {
@@ -339,6 +391,26 @@ export class BigTwoClubApp {
       });
     } else if (route === 'help') {
       viewRoot.appendChild(renderHelpRulesPage({ assetManager: this.assetManager }));
+    } else if (route === 'lobby') {
+      viewRoot.appendChild(
+        renderLobbyPage({
+          roomService: this.roomService,
+          sessionManager: this.sessionManager,
+          assetManager: this.assetManager,
+          notifications: this.notifications,
+          confirmationModal: this.confirmationModal,
+          onNavigate: (r) => this.navigate(r),
+        })
+      );
+    } else if (route === 'game') {
+      viewRoot.appendChild(
+        renderGamePlaceholderPage({
+          roomService: this.roomService,
+          assetManager: this.assetManager,
+          notifications: this.notifications,
+          onNavigate: (r) => this.navigate(r),
+        })
+      );
     } else {
       viewRoot.innerHTML = renderMainMenu({
         config: this.config,

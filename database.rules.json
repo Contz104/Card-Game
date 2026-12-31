@@ -9,15 +9,9 @@
         "playerName": {
           ".validate": "newData.isString() && newData.val().length <= 16"
         },
-        "createdAt": {
-          ".validate": "newData.isNumber()"
-        },
-        "lastActiveAt": {
-          ".validate": "newData.isNumber()"
-        },
-        "currentRoom": {
-          ".validate": "newData.val() == null || newData.isString()"
-        },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "lastActiveAt": { ".validate": "newData.isNumber()" },
+        "currentRoom": { ".validate": "newData.val() == null || newData.isString()" },
         "connectionStatus": {
           ".validate": "newData.isString() && (newData.val() == 'online' || newData.val() == 'reconnecting' || newData.val() == 'offline')"
         },
@@ -26,13 +20,29 @@
         }
       }
     },
+    "roomCodes": {
+      "$roomCode": {
+        ".read": false,
+        ".write": false,
+        "roomId": { ".validate": "newData.isString()" }
+      }
+    },
     "rooms": {
       "$roomId": {
         ".read": false,
         ".write": false,
+        "roomCode": { ".validate": "newData.isString() && newData.val().length == 6" },
+        "gameMode": { ".validate": "newData.isString()" },
+        "visibility": { ".validate": "newData.val() == 'public' || newData.val() == 'private'" },
+        "status": { ".validate": "newData.val() == 'waiting' || newData.val() == 'starting' || newData.val() == 'in_game' || newData.val() == 'closed'" },
+        "hostSessionId": { ".validate": "newData.isString()" },
+        "playerCount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+        "maxPlayers": { ".validate": "newData.isNumber() && newData.val() == 4" },
         "players": {
-          ".read": false,
-          ".write": false
+          "$seatNumber": {
+            ".read": false,
+            ".write": false
+          }
         },
         "gameState": {
           ".read": false,

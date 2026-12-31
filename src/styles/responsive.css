@@ -36,6 +36,14 @@
   .btc-grid--3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .lobby-stage {
+    grid-template-areas:
+      'hub hub'
+      'seat1 seat2'
+      'seat3 seat4';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
@@ -91,6 +99,16 @@
 @media (max-width: 440px) {
   :root {
     --page-gutter: 12px;
+  }
+
+  .lobby-stage {
+    grid-template-areas:
+      'hub'
+      'seat1'
+      'seat2'
+      'seat3'
+      'seat4';
+    grid-template-columns: 1fr;
   }
 
   .brand-lockup__title {

@@ -1,33 +1,31 @@
 /**
  * BIG TWO CLUB — Create Room Modal Component (create-room-modal.js)
- * Phase 3 Integration: Uses PlayerNameManager + PlayerNameInput + SessionLoadingIndicator,
- * preserves entered name across Create Room <-> Join Room, and prepares RTDB session payload
- * without faking real room creation (deferred to Phase 4).
+ * Phase 4: Submits validated guest settings to authoritative RoomService.createRoom()
+ * and navigates creator directly to the live 4-seat multiplayer Lobby.
  */
 
 import { createPlayerNameInput } from './player-name-input.js';
 import { renderSessionLoadingIndicator } from './session-loading-indicator.js';
 import { validateRoomPasscode } from '../utils/validators.js';
 import { escapeHtml } from '../utils/formatters.js';
-import { SESSION_STATES } from '../services/session/session-manager.js';
 
 export class CreateRoomModal {
   constructor({
     rootEl = null,
     sessionManager,
     playerNameManager,
-    sessionSync = null,
+    roomService,
     gameModeRegistry,
     notifications,
-    confirmationModal,
+    onRoomEntered = null,
   } = {}) {
     this._rootEl = rootEl;
     this._sessions = sessionManager;
     this._playerNames = playerNameManager;
-    this._sessionSync = sessionSync;
+    this._roomService = roomService;
     this._registry = gameModeRegistry;
     this._notifications = notifications;
-    this._confirm = confirmationModal;
+    this._onRoomEntered = onRoomEntered;
     this._prevFocus = null;
     this._isOpen = false;
     this._onKeyDown = (e) => {
@@ -103,7 +101,7 @@ export class CreateRoomModal {
                 class="btc-input"
                 maxlength="20"
                 autocomplete="off"
-                placeholder="Optional (4–20 characters)"
+                placeholder="Optional (4–20 chars, securely hashed on server)"
                 aria-describedby="cr-passcode-error"
               />
               <span id="cr-passcode-error" class="btc-field__error" role="alert" hidden></span>
@@ -127,6 +125,7 @@ export class CreateRoomModal {
     });
     this._rootEl.querySelector('#cr-name-slot').appendChild(nameField.element);
 
+    const modeSelect = this._rootEl.querySelector('#cr-mode-select');
     const passcodeField = this._rootEl.querySelector('#cr-passcode-field');
     const passcodeInput = this._rootEl.querySelector('#cr-passcode-input');
     const passcodeError = this._rootEl.querySelector('#cr-passcode-error');
@@ -152,7 +151,7 @@ export class CreateRoomModal {
     });
     this._rootEl.querySelectorAll('[data-modal-close="true"]').forEach((btn) => btn.addEventListener('click', () => this.close()));
 
-    this._rootEl.querySelector('#create-room-modal-form')?.addEventListener('submit', (event) => {
+    this._rootEl.querySelector('#create-room-modal-form')?.addEventListener('submit', async (event) => {
       event.preventDefault();
       const nameCheck = nameField.validate();
       if (!nameCheck.valid) {
@@ -161,7 +160,8 @@ export class CreateRoomModal {
         return;
       }
 
-      if (getVisibility() === 'private') {
+      const visibility = getVisibility();
+      if (visibility === 'private') {
         const passCheck = validateRoomPasscode(passcodeInput.value);
         if (!passCheck.valid) {
           passcodeError.textContent = passCheck.error;
@@ -175,26 +175,29 @@ export class CreateRoomModal {
         passcodeInput.classList.remove('btc-input--invalid');
       }
 
-      // Associate validated temporary player name with anonymous guest session
-      const { session } = this._playerNames.applyPlayerName(nameCheck.normalized);
-      this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
-      this._sessionSync?.prepareSyncEnvelope(this._sessions.getSession());
+      this._playerNames.applyPlayerName(nameCheck.normalized);
 
       nameField.setLoading(true);
       submitBtn.disabled = true;
       loadingSlot.hidden = false;
-      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: 'Preparing guest session for room...' });
+      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: 'Creating authoritative room...' });
 
-      window.setTimeout(() => {
-        this._sessions.setSessionStatus(SESSION_STATES.GUEST_READY);
-        this.close();
-        this._confirm.open({
-          badge: 'Phase 4 Pending',
-          title: 'Guest Session Ready — Rooms Unlock in Phase 4',
-          message: `Temporary guest name "${session.playerName}" is saved to your anonymous session (${getVisibility()} Malaysian Big Two, 4 players). Server-validated room creation and room codes will be implemented in Phase 4.`,
-          confirmLabel: 'Understood',
+      try {
+        const res = await this._roomService.createRoom({
+          playerName: nameCheck.normalized,
+          gameMode: modeSelect.value,
+          visibility,
+          passcode: visibility === 'private' ? passcodeInput.value : '',
         });
-      }, 180);
+        this.close();
+        this._notifications.success(`Room ${res.room.roomCode} created! You are Host (Seat 1).`);
+        if (typeof this._onRoomEntered === 'function') this._onRoomEntered(res.room);
+      } catch (err) {
+        nameField.setLoading(false);
+        submitBtn.disabled = false;
+        loadingSlot.hidden = true;
+        this._notifications.error(err.userMessage || err.message);
+      }
     });
 
     document.addEventListener('keydown', this._onKeyDown);

@@ -1,0 +1,347 @@
+/* ==========================================================================
+   BIG TWO CLUB — Pixel-Art UI Components (components.css)
+   ========================================================================== */
+
+.pixel-panel {
+  background-color: var(--btc-surface);
+  border: 3px solid var(--btc-border);
+  box-shadow:
+    inset 0 0 0 2px var(--btc-black),
+    0 4px 0 var(--btc-black);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+.pixel-panel--gold {
+  border-color: var(--btc-gold);
+}
+
+.pixel-panel--purple {
+  background-color: var(--btc-purple-dark);
+  border-color: var(--btc-purple);
+}
+
+/* Navigation Links */
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.82rem;
+  color: var(--btc-white);
+  border: 2px solid transparent;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.nav-link:hover {
+  color: var(--btc-gold);
+  background-color: var(--btc-purple-dark);
+  border-color: var(--btc-purple);
+}
+
+.nav-link.is-active {
+  color: var(--btc-black);
+  background-color: var(--btc-gold);
+  border-color: var(--btc-gold-bright);
+  box-shadow: 0 3px 0 var(--btc-gold-dim);
+}
+
+.mobile-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 50px;
+  padding: 4px 2px;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.62rem;
+  color: var(--btc-grey);
+  border: 2px solid transparent;
+  text-align: center;
+}
+
+.mobile-nav-link.is-active {
+  color: var(--btc-gold);
+  background-color: var(--btc-purple-dark);
+  border-color: var(--btc-gold);
+}
+
+.mobile-nav-link__icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* Pixel Buttons */
+.pixel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target-min);
+  padding: 10px 16px;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 3px solid var(--btc-gold);
+  background-color: var(--btc-purple-dark);
+  color: var(--btc-white);
+  box-shadow: 0 4px 0 var(--btc-black);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.pixel-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background-color: var(--btc-purple);
+}
+
+.pixel-btn:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.pixel-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pixel-btn--gold {
+  background-color: var(--btc-gold);
+  color: var(--btc-black);
+  border-color: var(--btc-gold-bright);
+}
+
+.pixel-btn--gold:hover:not(:disabled) {
+  background-color: var(--btc-gold-bright);
+}
+
+.pixel-btn--ghost {
+  background-color: var(--btc-black);
+  border-color: var(--btc-border);
+  color: var(--btc-white);
+}
+
+.pixel-btn--ghost:hover:not(:disabled) {
+  border-color: var(--btc-gold);
+  color: var(--btc-gold);
+  background-color: var(--btc-surface-elevated);
+}
+
+/* Badges & Status Pills */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.72rem;
+  border: 2px solid var(--btc-border);
+  background-color: var(--btc-surface);
+  color: var(--btc-white);
+}
+
+.status-pill__dot {
+  width: 8px;
+  height: 8px;
+  background-color: var(--btc-warning);
+  flex-shrink: 0;
+}
+
+.status-pill--ready .status-pill__dot {
+  background-color: var(--btc-success);
+}
+
+.status-pill--error .status-pill__dot {
+  background-color: var(--btc-danger);
+}
+
+.pixel-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  border: 2px solid var(--btc-gold);
+  background-color: rgba(214, 173, 85, 0.14);
+  color: var(--btc-gold);
+}
+
+.pixel-badge--purple {
+  border-color: var(--btc-purple-bright);
+  background-color: rgba(113, 55, 168, 0.28);
+  color: var(--btc-white);
+}
+
+.pixel-badge--muted {
+  border-color: var(--btc-grey);
+  background-color: rgba(133, 129, 140, 0.14);
+  color: var(--btc-grey);
+}
+
+/* Hero Banner */
+.hero-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: var(--space-5);
+  align-items: center;
+}
+
+.hero-banner__suits {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.hero-banner__suit-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.hero-banner__showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-purple);
+  text-align: center;
+}
+
+/* Cards & Lists */
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background-color: var(--btc-surface-elevated);
+  border: 2px solid var(--btc-border);
+  min-width: 0;
+}
+
+.mode-card--planned {
+  border-color: var(--btc-gold);
+}
+
+.mode-card--reserved {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.spec-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.spec-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-border);
+  font-size: 0.88rem;
+  word-break: break-word;
+}
+
+/* Settings Toggles */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--btc-border);
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+.pixel-toggle {
+  min-width: 72px;
+  min-height: 38px;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.75rem;
+  border: 2px solid var(--btc-border);
+  background-color: var(--btc-black);
+  color: var(--btc-grey);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pixel-toggle[aria-pressed='true'] {
+  border-color: var(--btc-gold);
+  background-color: var(--btc-purple);
+  color: var(--btc-white);
+}
+
+/* Modal & Toast Overlays */
+.btc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: rgba(11, 11, 11, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.btc-modal {
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.btc-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.btc-modal__close {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 10px;
+}
+
+.btc-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.toast-root {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.btc-toast {
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-gold);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.8);
+  font-size: 0.88rem;
+}
+
+.btc-toast--error {
+  border-color: var(--btc-danger);
+}

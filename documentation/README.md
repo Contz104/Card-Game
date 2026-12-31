@@ -2,43 +2,69 @@
 
 **Developer:** CONTZ104  
 **Studio:** Starless Studio  
-**Launch Game Mode:** Malaysian Big Two (Dai Di)  
-**Visual Theme:** 2D Pixel Art — Black (`#0B0B0B`), Gold (`#D6AD55`), Mystic Purple (`#7137A8`)  
-**Current Phase:** Phase 1 — Project Foundation & Architecture (`v0.1.0`)
+**Current Phase:** Phase 01 / 08 — Project Foundation + Architecture + Firebase Setup  
+**Platform:** PC & Mobile Web Browsers  
+**Art Direction:** 2D Pixel Art (Black `#0B0B0B`, Gold `#D6AD55`, Mystic Purple `#7137A8`)
 
-## Architecture Overview
+## Overview
 
-BIG TWO CLUB uses a zero-bloat native ES Module frontend paired with a modular backend architecture designed to stay free-tier compatible:
+BIG TWO CLUB is an online multiplayer playing card platform designed for Malaysian Big Two (Dai Di) at launch, built on a modular multi-game architecture so future card games can plug into the platform without restructuring core systems.
 
-- **`config/`**: Centralized platform metadata, theme palette, configurable Malaysian Big Two ruleset (`game-config.js`), and Firebase/server configuration (`firebase-config.js`).
-- **`css/`**: Four modular stylesheets (`main.css`, `components.css`, `game-table.css`, `responsive.css`) with built-in accessibility modes (`Larger Text`, `High Contrast`, `Reduced Motion`).
-- **`js/`**: Shared platform modules (`app.js`, `navigation.js`, `game-mode-manager.js`, `settings.js`, `profile.js`, `room-manager.js`, `multiplayer-manager.js`, `connection-manager.js`) completely decoupled from individual card game rules.
-- **`game-modes/big-two/`**: Self-contained Malaysian Big Two rules, combinations, comparison, validation, turn manager, state contract, engine, and UI adapter. The rules/engine modules are pure JS so they can be shared directly with the authoritative Node.js backend.
-- **`backend/`**: Authoritative server modules (`authentication/`, `rooms/`, `matches/`, `game-engine/`) and strict Firebase Realtime Database security rules (`security/database.rules.json`).
-- **`assets/`**: Original 2D pixel-art SVG assets (`images/`, `icons/`, `cards/`, `avatars/`, `sprites/`, `sounds/`).
+## Technology Stack
 
-## Free-Tier / Spark Plan Hosting Strategy
+- **Frontend:** HTML5, CSS3 (modular variables & responsive grid), Modern JavaScript (ES Modules)
+- **Build & Dev Server:** Vite (`npm run dev`, `npm run build`, `npm run preview`)
+- **Backend / Realtime:** Firebase Authentication, Firebase Realtime Database, and modular trusted backend handlers (`backend/functions/`)
+- **Testing:** Node.js built-in test runner (`npm test`)
 
-Per Master GDD Section 21 and Rule 23:
-- **Static Frontend:** GitHub Pages or Firebase Hosting (free tier).
-- **Identity & Real-Time State:** Firebase Authentication (Anonymous + optional future linking) and Firebase Realtime Database (free Spark plan).
-- **Authoritative Game Service:** Because Cloud Functions for Firebase require the paid Blaze plan, the authoritative Node.js multiplayer game service is designed to run independently (locally during development, or on a free-tier Node.js host such as Render / Railway / Fly.io in production) and verify Firebase Auth ID tokens.
-
-## Coding Conventions
-
-1. **ES Modules (`type: "module"`):** Explicit `.js` extensions on all relative imports so code runs natively in both browsers and Node.js without build steps.
-2. **Strict Separation of Concerns:**
-   - Never import DOM APIs inside `game-modes/*/big-two-engine.js`, `*-rules.js`, `*-combinations.js`, `*-comparison.js`, `*-validator.js`, `*-turn-manager.js`, or `*-state.js`.
-   - Never hardcode Big Two rules inside shared platform modules (`js/*`).
-3. **Private Hand Security:** Never store or broadcast private player hands in publicly readable room or match records.
-4. **Naming:** `kebab-case` for files and CSS classes, `PascalCase` for classes, `camelCase` for functions/variables, `UPPER_SNAKE_CASE` for frozen constants.
-
-## Local Development & Verification
+## Installation & Development Commands
 
 ```bash
-# Run local static server (http://127.0.0.1:4173)
-node scripts/dev-server.js
+# 1. Install dependencies
+npm install
 
-# Run automated unit & architecture tests
-node --test tests/*.test.js
+# 2. Copy environment template (optional for local Phase 1 testing; required for live Firebase)
+cp .env.example .env.local
+
+# 3. Start local development server
+npm run dev
+
+# 4. Run automated architecture & security tests
+npm test
+
+# 5. Build production bundle
+npm run build
+
+# 6. Preview production bundle locally
+npm run preview
 ```
+
+## Project Structure
+
+```text
+BIG-TWO-CLUB/
+├── public/                 # Static pixel-art assets and favicon
+├── src/
+│   ├── main.js             # Entry point
+│   ├── app/                # Startup orchestrator, navigation, lifecycle
+│   ├── core/               # EventBus, StateManager, ErrorHandler, Logger
+│   ├── config/             # Environment, app config, Firebase env reader
+│   ├── services/           # Firebase SDK wrappers + Auth/Room/Match boundaries
+│   ├── game-modes/         # GameModeRegistry, interface, Malaysian Big Two module
+│   ├── components/         # Notifications (Toast) & Modals
+│   ├── pages/              # Modular page shells (Home, Lobby, Game, Profile, History, Settings, Help)
+│   ├── styles/             # Reset, variables, typography, components, responsive CSS
+│   ├── assets/             # AssetManager & manifest
+│   └── utils/              # ID generator, validators, formatters, device detection
+├── backend/functions/      # Trusted server handler boundaries
+├── documentation/          # Technical docs (Architecture, DB, Firebase Setup, Dev Guide, Assets)
+├── tests/                  # Automated Phase 1 verification suite
+├── database.rules.json     # Deny-by-default Firebase RTDB security rules
+├── firebase.json           # Firebase Hosting, Database & Functions configuration
+└── .env.example            # Documented Vite Firebase environment variables
+```
+
+## Current Development Status
+
+- **Phase 1 (Complete):** Project foundation, Vite toolchain, modular architecture, core systems, Game Mode Registry (`big-two` registered as `planned`), Firebase client integration structure, deny-by-default RTDB security rules, responsive shell, and documentation.
+- **Not Yet Implemented:** Full Main Menu pixel UI (Phase 2), Firebase Auth login flow (Phase 3), 4-player online rooms (Phase 4), Malaysian Big Two card engine & gameplay table (later phases).

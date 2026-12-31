@@ -1,14 +1,23 @@
-# Dependencies
+# Dependencies & Build Output
 node_modules/
+dist/
+backend/functions/node_modules/
 
-# Local secrets & Firebase credentials
+# Environment & Secrets (NEVER commit real credentials or service account keys)
 .env
 .env.local
-config/firebase-local.js
-backend/**/*serviceAccount*.json
-backend/**/*.env
+.env.development.local
+.env.production.local
+*.pem
+*serviceAccount*.json
+*firebase-adminsdk*.json
 
-# Logs & OS files
+# Firebase Local Emulator / Cache
+.firebase/
+firebase-debug.log
+database-debug.log
+
+# Logs & OS Artifacts
 *.log
 .DS_Store
 Thumbs.db

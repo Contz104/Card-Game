@@ -1,0 +1,114 @@
+/* ==========================================================================
+   BIG TWO CLUB — Responsive Foundation Breakpoints (responsive.css)
+   Tested viewports: 1920px, 1366px, 768px, 390px, 360px + mobile landscape
+   ========================================================================== */
+
+/* Laptop (<= 1366px) */
+@media (max-width: 1366px) {
+  :root {
+    --page-gutter: 20px;
+  }
+}
+
+/* Tablet (<= 960px) */
+@media (max-width: 960px) {
+  .hero-banner {
+    grid-template-columns: 1fr;
+  }
+
+  .btc-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Tablet Portrait & Mobile (<= 768px) */
+@media (max-width: 768px) {
+  :root {
+    --page-gutter: 14px;
+    --header-height: 58px;
+  }
+
+  .primary-nav {
+    display: none;
+  }
+
+  .brand-lockup__title {
+    font-size: 0.76rem;
+  }
+
+  .brand-lockup__sub {
+    display: none;
+  }
+
+  .status-pill__label {
+    display: none;
+  }
+
+  .mobile-nav {
+    display: block;
+  }
+
+  .app-main {
+    padding: var(--space-4) var(--page-gutter) calc(var(--mobile-nav-height) + var(--space-6));
+  }
+
+  .site-footer {
+    margin-bottom: var(--mobile-nav-height);
+  }
+
+  .btc-grid--2,
+  .btc-grid--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .pixel-panel {
+    padding: var(--space-4);
+  }
+
+  .toast-root {
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: calc(var(--mobile-nav-height) + var(--space-3));
+    max-width: none;
+  }
+}
+
+/* Small Mobile (<= 390px & 360px) */
+@media (max-width: 400px) {
+  :root {
+    --page-gutter: 12px;
+  }
+
+  .brand-lockup__logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-lockup__title {
+    font-size: 0.68rem;
+  }
+
+  .pixel-panel {
+    padding: var(--space-3);
+  }
+
+  .pixel-btn {
+    width: 100%;
+    font-size: 0.8rem;
+  }
+
+  .mobile-nav-link {
+    font-size: 0.56rem;
+  }
+}
+
+/* Mobile Landscape */
+@media (max-height: 520px) and (orientation: landscape) {
+  .site-header__inner {
+    min-height: 48px;
+  }
+
+  .app-main {
+    padding-top: var(--space-3);
+  }
+}

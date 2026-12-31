@@ -1,0 +1,59 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $userId",
+        "username": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+        },
+        "avatar": {
+          ".validate": "newData.isString() && newData.val().length <= 48"
+        },
+        "statistics": {
+          ".write": false
+        }
+      }
+    },
+    "statistics": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": false
+      }
+    },
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null && (data.child('players').child(auth.uid).exists() || data.child('status').val() == 'waiting')",
+        ".write": false
+      }
+    },
+    "roomCodes": {
+      "$roomCode": {
+        ".read": "auth != null",
+        ".write": false
+      }
+    },
+    "matches": {
+      "$matchId": {
+        ".read": "auth != null && data.child('participants').child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "gameStates": {
+      "$matchId": {
+        ".read": "auth != null && root.child('matches').child($matchId).child('participants').child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "privateHands": {
+      "$matchId": {
+        "$playerId": {
+          ".read": "auth != null && auth.uid == $playerId",
+          ".write": false
+        }
+      }
+    }
+  }
+}

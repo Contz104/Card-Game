@@ -1,0 +1,11 @@
+{
+  "name": "big-two-club-backend",
+  "version": "0.1.0",
+  "description": "Trusted backend handlers for BIG TWO CLUB (Phase 1 architectural foundation)",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

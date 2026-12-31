@@ -1,0 +1,57 @@
+/* ==========================================================================
+   BIG TWO CLUB — Typography System (typography.css)
+   ========================================================================== */
+
+body.btc-body {
+  font-family: var(--font-body);
+  line-height: 1.55;
+  color: var(--btc-white);
+}
+
+.pixel-heading {
+  font-family: var(--font-pixel);
+  font-size: clamp(0.95rem, 2vw, 1.45rem);
+  line-height: 1.55;
+  color: var(--btc-gold);
+  margin: 0 0 var(--space-3);
+  text-shadow: 2px 2px 0 var(--btc-black);
+  word-break: break-word;
+}
+
+.pixel-subheading {
+  font-family: var(--font-pixel-ui);
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--btc-white);
+  margin: 0 0 var(--space-2);
+}
+
+.pixel-mono {
+  font-family: var(--font-pixel-ui);
+  font-size: 0.8rem;
+}
+
+.text-muted {
+  color: var(--btc-grey);
+}
+
+.text-gold {
+  color: var(--btc-gold);
+}
+
+.text-purple {
+  color: var(--btc-purple-bright);
+}
+
+.text-success {
+  color: var(--btc-success);
+}
+
+.text-warning {
+  color: var(--btc-warning);
+}
+
+.text-danger {
+  color: var(--btc-danger);
+}

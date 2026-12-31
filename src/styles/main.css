@@ -6,7 +6,6 @@
 @import './variables.css';
 @import './typography.css';
 @import './components.css';
-@import './responsive.css';
 
 body.btc-body {
   background-color: var(--btc-bg);

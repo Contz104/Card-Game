@@ -3,6 +3,7 @@
  */
 
 import './styles/main.css';
+import './styles/responsive.css';
 import { BigTwoClubApp } from './app/app.js';
 
 const app = new BigTwoClubApp();

@@ -1,6 +1,6 @@
 /**
- * BIG TWO CLUB — Controlled Global State Manager (state-manager.js)
- * Supports reading immutable snapshots, controlled updates, and listener subscriptions.
+ * BIG TWO CLUB — Application State Manager (state-manager.js)
+ * Immutable state reads, controlled patch updates, and reactive subscriptions.
  */
 
 export class StateManager {
@@ -24,21 +24,17 @@ export class StateManager {
   }
 
   update(updater, meta = {}) {
-    const previousState = this.getState();
-    const patch = typeof updater === 'function' ? updater(previousState) : updater;
-
+    const previous = this.getState();
+    const patch = typeof updater === 'function' ? updater(previous) : updater;
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
-      throw new TypeError('State update must produce a plain object patch.');
+      throw new TypeError('State update must return a plain object.');
     }
-
-    const nextState = { ...this._state, ...structuredClone(patch) };
-    this._state = nextState;
-
-    const snapshot = this.getState();
+    this._state = { ...this._state, ...structuredClone(patch) };
+    const next = this.getState();
     for (const listener of Array.from(this._listeners)) {
-      listener(snapshot, previousState, meta);
+      listener(next, previous, meta);
     }
-    return snapshot;
+    return next;
   }
 
   subscribe(listener) {

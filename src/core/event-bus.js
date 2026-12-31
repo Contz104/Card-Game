@@ -1,6 +1,6 @@
 /**
- * BIG TWO CLUB — Lightweight Event Bus (event-bus.js)
- * Supports subscribe, unsubscribe, emit, and clear listeners cleanly.
+ * BIG TWO CLUB — Event Bus (event-bus.js)
+ * Lightweight pub/sub channel separating modules cleanly.
  */
 
 export class EventBus {
@@ -15,35 +15,30 @@ export class EventBus {
     if (typeof listener !== 'function') {
       throw new TypeError('Event listener must be a function.');
     }
-
     if (!this._channels.has(eventName)) {
       this._channels.set(eventName, new Set());
     }
     this._channels.get(eventName).add(listener);
-
     return () => this.unsubscribe(eventName, listener);
   }
 
   unsubscribe(eventName, listener) {
-    const listeners = this._channels.get(eventName);
-    if (!listeners) return false;
-    const removed = listeners.delete(listener);
-    if (listeners.size === 0) {
-      this._channels.delete(eventName);
-    }
+    const set = this._channels.get(eventName);
+    if (!set) return false;
+    const removed = set.delete(listener);
+    if (set.size === 0) this._channels.delete(eventName);
     return removed;
   }
 
   emit(eventName, payload) {
-    const listeners = this._channels.get(eventName);
-    if (!listeners || listeners.size === 0) return 0;
-
-    let invoked = 0;
-    for (const listener of Array.from(listeners)) {
+    const set = this._channels.get(eventName);
+    if (!set || set.size === 0) return 0;
+    let count = 0;
+    for (const listener of Array.from(set)) {
       listener(payload);
-      invoked += 1;
+      count += 1;
     }
-    return invoked;
+    return count;
   }
 
   clear(eventName = null) {

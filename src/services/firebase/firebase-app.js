@@ -1,17 +1,16 @@
 /**
- * BIG TWO CLUB — Firebase App Initialization Module (firebase-app.js)
+ * BIG TWO CLUB — Firebase App Initialization Service (firebase-app.js)
  *
- * Uses official Firebase modular SDK (`firebase/app`).
- * - Handles missing environment configuration gracefully (never invents credentials).
- * - Prevents duplicate Firebase app initialization using `getApps()` / singleton caching.
- * - Reports explicit initialization status so the UI never pretends Firebase is connected.
+ * Uses `firebase/app` ONLY for Firebase Realtime Database connectivity.
+ * NO Firebase Authentication is imported or used (Anonymous Guest architecture).
+ * Prevents duplicate app initialization and handles missing env credentials safely.
  */
 
 import { getApps, initializeApp } from 'firebase/app';
 import { readFirebaseConfig, validateFirebaseConfig } from '../../config/firebase-config.js';
 import { ERROR_CATEGORIES } from '../../core/error-handler.js';
 
-export const FIREBASE_INIT_STATUS = Object.freeze({
+export const FIREBASE_STATUS = Object.freeze({
   UNINITIALIZED: 'uninitialized',
   NOT_CONFIGURED: 'not_configured',
   INITIALIZED: 'initialized',
@@ -24,81 +23,48 @@ export class FirebaseAppService {
     this._errorHandler = errorHandler;
     this._sdk = sdk || { getApps, initializeApp };
     this._app = null;
-    this._status = FIREBASE_INIT_STATUS.UNINITIALIZED;
+    this._status = FIREBASE_STATUS.UNINITIALIZED;
     this._missingKeys = [];
-    this._lastError = null;
   }
 
   initialize({ config = null, envOverrides = null, appName = 'big-two-club' } = {}) {
-    // Prevent duplicate initialization on the same service instance
-    if (this._app && this._status === FIREBASE_INIT_STATUS.INITIALIZED) {
-      this._logger?.debug('Firebase app already initialized; reusing existing instance.');
-      return {
-        status: this._status,
-        app: this._app,
-        reused: true,
-        missingKeys: [],
-      };
+    if (this._app && this._status === FIREBASE_STATUS.INITIALIZED) {
+      return { status: this._status, app: this._app, reused: true, missingKeys: [] };
     }
 
     const activeConfig = config || readFirebaseConfig(envOverrides);
     const validation = validateFirebaseConfig(activeConfig);
 
     if (!validation.isConfigured) {
-      this._status = FIREBASE_INIT_STATUS.NOT_CONFIGURED;
+      this._status = FIREBASE_STATUS.NOT_CONFIGURED;
       this._missingKeys = [...validation.missingKeys];
       this._logger?.info(
-        `Firebase configuration not supplied (missing: ${validation.missingKeys.join(', ')}). Running in local foundation mode.`
+        `Firebase Realtime Database config missing (${validation.missingKeys.join(', ')}). Running in local foundation mode.`
       );
-      return {
-        status: this._status,
-        app: null,
-        reused: false,
-        missingKeys: [...this._missingKeys],
-      };
+      return { status: this._status, app: null, reused: false, missingKeys: [...this._missingKeys] };
     }
 
     try {
-      const existingApps = this._sdk.getApps();
-      const matching = existingApps.find((candidate) => candidate.name === appName);
-      if (matching) {
-        this._app = matching;
-        this._status = FIREBASE_INIT_STATUS.INITIALIZED;
+      const existing = this._sdk.getApps().find((a) => a.name === appName);
+      if (existing) {
+        this._app = existing;
+        this._status = FIREBASE_STATUS.INITIALIZED;
         this._missingKeys = [];
-        this._logger?.debug(`Reusing already registered Firebase app "${appName}".`);
-        return {
-          status: this._status,
-          app: this._app,
-          reused: true,
-          missingKeys: [],
-        };
+        return { status: this._status, app: this._app, reused: true, missingKeys: [] };
       }
 
       this._app = this._sdk.initializeApp(activeConfig, appName);
-      this._status = FIREBASE_INIT_STATUS.INITIALIZED;
+      this._status = FIREBASE_STATUS.INITIALIZED;
       this._missingKeys = [];
-      this._lastError = null;
-      this._logger?.info(`Firebase client SDK initialized for project "${activeConfig.projectId}".`);
-      return {
-        status: this._status,
-        app: this._app,
-        reused: false,
-        missingKeys: [],
-      };
+      this._logger?.info(`Firebase Realtime Database app initialized (${activeConfig.projectId}).`);
+      return { status: this._status, app: this._app, reused: false, missingKeys: [] };
     } catch (error) {
-      this._status = FIREBASE_INIT_STATUS.ERROR;
-      this._lastError = error;
+      this._status = FIREBASE_STATUS.ERROR;
       this._errorHandler?.handle(error, {
         context: 'firebase-app:initialize',
         category: ERROR_CATEGORIES.FIREBASE,
       });
-      return {
-        status: this._status,
-        app: null,
-        reused: false,
-        missingKeys: [],
-        error,
-      };
+      return { status: this._status, app: null, reused: false, missingKeys: [], error };
     }
   }
 
@@ -109,9 +75,8 @@ export class FirebaseAppService {
   getStatus() {
     return {
       status: this._status,
-      isReady: this._status === FIREBASE_INIT_STATUS.INITIALIZED && Boolean(this._app),
+      isReady: this._status === FIREBASE_STATUS.INITIALIZED && Boolean(this._app),
       missingKeys: [...this._missingKeys],
-      lastError: this._lastError ? this._lastError.message : null,
     };
   }
 }

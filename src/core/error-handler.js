@@ -1,20 +1,21 @@
 /**
  * BIG TWO CLUB — Centralized Error Handler (error-handler.js)
- * Categorizes Application, Firebase, Network, and Validation errors into
- * safe, user-friendly messages while logging technical details internally.
+ * Categorizes Application, Firebase, Network, Session, and Validation errors cleanly.
  */
 
 export const ERROR_CATEGORIES = Object.freeze({
   APPLICATION: 'APPLICATION',
   FIREBASE: 'FIREBASE',
   NETWORK: 'NETWORK',
+  SESSION: 'SESSION',
   VALIDATION: 'VALIDATION',
 });
 
 const DEFAULT_USER_MESSAGES = Object.freeze({
-  [ERROR_CATEGORIES.APPLICATION]: 'Something went wrong in the application. Please try again.',
-  [ERROR_CATEGORIES.FIREBASE]: 'Online backend service is currently unavailable. Please check your connection.',
-  [ERROR_CATEGORIES.NETWORK]: 'Network connection lost. Please check your internet and retry.',
+  [ERROR_CATEGORIES.APPLICATION]: 'An application error occurred. Please retry.',
+  [ERROR_CATEGORIES.FIREBASE]: 'Database service is currently unavailable.',
+  [ERROR_CATEGORIES.NETWORK]: 'Network connection issue detected. Please check your connection.',
+  [ERROR_CATEGORIES.SESSION]: 'Your guest session could not be restored. Starting a fresh session.',
   [ERROR_CATEGORIES.VALIDATION]: 'Please check your input and try again.',
 });
 
@@ -36,15 +37,13 @@ export class ErrorHandler {
   }
 
   normalize(error, fallbackCategory = ERROR_CATEGORIES.APPLICATION) {
-    if (error instanceof AppError) {
-      return error;
-    }
+    if (error instanceof AppError) return error;
 
     const rawMessage = error?.message || String(error || 'Unknown error');
     const rawCode = String(error?.code || '');
-
     let category = fallbackCategory;
-    if (rawCode.startsWith('auth/') || rawCode.startsWith('database/') || rawCode.startsWith('app/')) {
+
+    if (rawCode.startsWith('database/') || rawCode.startsWith('app/')) {
       category = ERROR_CATEGORIES.FIREBASE;
     } else if (/network|fetch|offline|timeout/i.test(rawMessage)) {
       category = ERROR_CATEGORIES.NETWORK;
@@ -60,18 +59,15 @@ export class ErrorHandler {
 
   handle(error, { context = 'app', category = ERROR_CATEGORIES.APPLICATION, silent = false } = {}) {
     const normalized = this.normalize(error, category);
-
     this._logger?.error(`[${context}] (${normalized.category}:${normalized.code}) ${normalized.message}`);
-
-    if (!silent && this._eventBus) {
-      this._eventBus.emit('error:reported', {
+    if (!silent) {
+      this._eventBus?.emit('error:reported', {
         context,
         category: normalized.category,
         code: normalized.code,
         userMessage: normalized.userMessage,
       });
     }
-
     return normalized;
   }
 }

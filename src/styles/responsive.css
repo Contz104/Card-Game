@@ -1,202 +1,59 @@
-/* ==========================================================================
-   BIG TWO CLUB — Responsive Breakpoints (responsive.css)
-   Loaded LAST in src/main.js so responsive overrides always win the cascade.
-   Tested viewports: 1920, 1440, 1366, 1024, 768, 430, 390, 360 + landscape
-   ========================================================================== */
+/* BIG TWO CLUB — Responsive Foundation Breakpoints (Loaded LAST in src/main.js) */
 
-/* Laptop (<= 1366px) */
 @media (max-width: 1366px) {
   :root {
     --page-gutter: 20px;
   }
 }
 
-/* Compact Laptop & Tablet Landscape Header Fit (<= 1140px) */
-@media (max-width: 1140px) {
-  .site-header__inner {
-    gap: var(--space-2);
-  }
-
-  .brand-lockup__sub {
-    display: none;
-  }
-
-  .primary-nav__list {
-    gap: var(--space-1);
-  }
-
-  .nav-link {
-    padding: 8px 10px;
-    font-size: 0.76rem;
-  }
-
-  .status-pill__label {
-    display: none;
-  }
-}
-
-/* Tablet Landscape (<= 1024px) */
 @media (max-width: 1024px) {
-  .menu-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .menu-secondary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .btc-grid--3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .avatar-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
-/* Tablet Portrait & Mobile (<= 768px) */
 @media (max-width: 768px) {
   :root {
     --page-gutter: 14px;
     --header-height: 58px;
   }
 
-  .primary-nav {
-    display: none;
-  }
-
   .brand-lockup__title {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   .brand-lockup__sub {
     display: none;
   }
 
-  .status-pill__label {
-    display: none;
-  }
-
-  .mobile-nav {
-    display: block;
-  }
-
   .app-main {
-    padding: var(--space-4) var(--page-gutter) calc(var(--mobile-nav-height) + var(--space-6));
-  }
-
-  .site-footer {
-    margin-bottom: var(--mobile-nav-height);
+    padding: var(--space-4) var(--page-gutter);
   }
 
   .btc-grid--2,
-  .btc-grid--3,
-  .menu-primary-actions {
+  .btc-grid--3 {
     grid-template-columns: 1fr;
-  }
-
-  .mode-card--featured {
-    grid-column: span 1;
-    grid-template-columns: 1fr;
-  }
-
-  .history-header-bar {
-    display: none;
   }
 
   .pixel-panel {
     padding: var(--space-4);
   }
-
-  .toast-root {
-    left: var(--space-3);
-    right: var(--space-3);
-    bottom: calc(var(--mobile-nav-height) + var(--space-3));
-    max-width: none;
-  }
-
-  .player-identity {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .menu-brand-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
-/* Small Mobile (430px) */
-@media (max-width: 440px) {
+@media (max-width: 400px) {
   :root {
     --page-gutter: 12px;
   }
 
-  .brand-lockup__logo {
-    width: 32px;
-    height: 32px;
+  .brand-lockup__title {
+    font-size: 0.66rem;
   }
 
-  .brand-lockup__title {
-    font-size: 0.7rem;
+  .status-pill__label {
+    display: none;
   }
 
   .pixel-panel {
     padding: var(--space-3);
-  }
-
-  .menu-secondary-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .avatar-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .pixel-btn {
-    width: 100%;
-    font-size: 0.8rem;
-  }
-
-  .pixel-btn--icon {
-    width: auto;
-  }
-
-  .mobile-nav-link {
-    font-size: 0.56rem;
-  }
-
-  .btc-slider-wrap {
-    width: 100%;
-  }
-}
-
-/* Compact Mobile (390px, 360px) */
-@media (max-width: 400px) {
-  .brand-lockup__title {
-    font-size: 0.64rem;
-  }
-
-  .pixel-heading {
-    font-size: 0.9rem;
-  }
-}
-
-/* Mobile Landscape */
-@media (max-height: 520px) and (orientation: landscape) {
-  .site-header__inner {
-    min-height: 48px;
-  }
-
-  .app-main {
-    padding-top: var(--space-3);
   }
 }

@@ -1,15 +1,14 @@
 /**
- * BIG TWO CLUB — Firebase Client Configuration Reader (firebase-config.js)
+ * BIG TWO CLUB — Firebase Realtime Database Config Reader (firebase-config.js)
  *
  * Reads Vite environment variables safely without inventing fake credentials.
- * Never commit real credentials or private service account keys to Git.
+ * BIG TWO CLUB uses Firebase Realtime Database only (NO Firebase Authentication).
  */
 
 import { getEnvironment } from './environment.js';
 
 export const REQUIRED_FIREBASE_KEYS = Object.freeze([
   'apiKey',
-  'authDomain',
   'databaseURL',
   'projectId',
   'appId',

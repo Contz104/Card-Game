@@ -1,17 +1,17 @@
 /**
- * BIG TWO CLUB — Trusted Room Handler Boundary (Phase 1)
- * Room creation, unique room codes, seat allocation, and host authority are implemented in Phase 4.
+ * BIG TWO CLUB — Trusted Room Handler Boundary (room-handler.js)
+ * Room creation, unique room code generation, capacity validation (4 players),
+ * and host ownership enforcement are wired in later phases.
  */
 
-import { assertAuthenticatedContext } from '../shared/auth-guard.js';
+import { assertRoomHost, sanitizeGuestPlayerName, validateIncomingSessionRequest } from '../shared/session-validator.js';
 
 export function createRoomHandler() {
-  return {
+  return Object.freeze({
     domain: 'rooms',
     implemented: false,
-    scheduledPhase: 'Phase 4',
-    validateCaller(authContext) {
-      return assertAuthenticatedContext(authContext);
-    },
-  };
+    validateSession: validateIncomingSessionRequest,
+    assertHost: assertRoomHost,
+    sanitizePlayerName: sanitizeGuestPlayerName,
+  });
 }

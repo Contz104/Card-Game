@@ -1,8 +1,8 @@
 /**
- * BIG TWO CLUB — Display Formatters & HTML Escaping (formatters.js)
+ * BIG TWO CLUB — Safe Display Formatters (formatters.js)
  */
 
-const HTML_ESCAPE_MAP = Object.freeze({
+const HTML_MAP = Object.freeze({
   '&': '&amp;',
   '<': '&lt;',
   '>': '&gt;',
@@ -11,20 +11,16 @@ const HTML_ESCAPE_MAP = Object.freeze({
 });
 
 export function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_MAP[ch]);
 }
 
-export function formatModeStatus(status) {
-  const labels = {
-    available: 'Available',
-    planned: 'Planned / In Development',
-    coming_soon: 'Reserved / Coming Soon',
-    maintenance: 'Maintenance',
-  };
-  return labels[status] || String(status || 'Unknown');
+export function maskSessionId(sessionId) {
+  if (typeof sessionId !== 'string' || sessionId.length < 12) return 'Unassigned';
+  return `${sessionId.slice(0, 10)}…${sessionId.slice(-4)}`;
 }
 
-export function formatTimestamp(dateInput = new Date()) {
-  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export function formatIsoTime(ts) {
+  if (!ts) return '—';
+  const date = new Date(ts);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }

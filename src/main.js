@@ -1,5 +1,6 @@
 /**
- * BIG TWO CLUB — Application Entry Point (src/main.js)
+ * BIG TWO CLUB — Entry Point (src/main.js)
+ * Loads base styles first and responsive.css LAST so mobile breakpoints win cleanly.
  */
 
 import './styles/main.css';
@@ -13,11 +14,9 @@ if (typeof document !== 'undefined') {
   const boot = () => {
     app.start({
       rootEl: document.getElementById('app'),
-      toastRootEl: document.getElementById('toast-root'),
-      modalRootEl: document.getElementById('modal-root'),
+      notificationRootEl: document.getElementById('notification-root'),
     });
   };
-
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
   } else {

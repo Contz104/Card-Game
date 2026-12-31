@@ -22,9 +22,7 @@ export class Logger {
 
   _resolveLevel(level) {
     const normalized = String(level || 'info').toLowerCase();
-    if (this._isProduction && normalized === 'debug') {
-      return 'info';
-    }
+    if (this._isProduction && normalized === 'debug') return 'info';
     return normalized in LEVEL_PRIORITY ? normalized : 'info';
   }
 
@@ -36,65 +34,34 @@ export class Logger {
     return this._level;
   }
 
-  getHistory() {
-    return [...this._history];
-  }
-
-  child(childNamespace) {
+  child(subNamespace) {
     return new Logger({
-      namespace: `${this._namespace}:${childNamespace}`,
+      namespace: `${this._namespace}:${subNamespace}`,
       level: this._level,
       isProduction: this._isProduction,
       sink: this._sink,
     });
   }
 
-  _shouldLog(level) {
-    if (this._isProduction && level === 'debug') return false;
-    return LEVEL_PRIORITY[level] >= LEVEL_PRIORITY[this._level];
-  }
-
   _emit(level, message, meta) {
-    if (!this._shouldLog(level)) return false;
+    if (this._isProduction && level === 'debug') return false;
+    if (LEVEL_PRIORITY[level] < LEVEL_PRIORITY[this._level]) return false;
 
-    const entry = {
-      timestamp: new Date().toISOString(),
-      level,
-      namespace: this._namespace,
-      message,
-      meta: meta ?? null,
-    };
-
+    const entry = { timestamp: new Date().toISOString(), level, namespace: this._namespace, message, meta: meta ?? null };
     this._history.push(entry);
-    if (this._history.length > 100) {
-      this._history.shift();
-    }
+    if (this._history.length > 100) this._history.shift();
 
     const prefix = `[${this._namespace}] [${level.toUpperCase()}]`;
-    const method = typeof this._sink?.[level] === 'function' ? this._sink[level] : this._sink?.log;
-    if (typeof method === 'function') {
-      if (meta !== undefined) {
-        method.call(this._sink, prefix, message, meta);
-      } else {
-        method.call(this._sink, prefix, message);
-      }
+    const fn = typeof this._sink?.[level] === 'function' ? this._sink[level] : this._sink?.log;
+    if (typeof fn === 'function') {
+      if (meta !== undefined) fn.call(this._sink, prefix, message, meta);
+      else fn.call(this._sink, prefix, message);
     }
     return true;
   }
 
-  debug(message, meta) {
-    return this._emit('debug', message, meta);
-  }
-
-  info(message, meta) {
-    return this._emit('info', message, meta);
-  }
-
-  warn(message, meta) {
-    return this._emit('warn', message, meta);
-  }
-
-  error(message, meta) {
-    return this._emit('error', message, meta);
-  }
+  debug(msg, meta) { return this._emit('debug', msg, meta); }
+  info(msg, meta) { return this._emit('info', msg, meta); }
+  warn(msg, meta) { return this._emit('warn', msg, meta); }
+  error(msg, meta) { return this._emit('error', msg, meta); }
 }

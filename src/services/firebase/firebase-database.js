@@ -1,35 +1,35 @@
 /**
- * BIG TWO CLUB — Firebase Realtime Database Wrapper (firebase-database.js)
- * Safely exposes RTDB instance and connection monitoring once Firebase is configured.
+ * BIG TWO CLUB — Firebase Realtime Database Service (firebase-database.js)
+ * Safe wrapper around `firebase/database` with connection status subscription.
  */
 
 import { getDatabase, onValue, ref } from 'firebase/database';
 
-export class FirebaseDatabaseAdapter {
+export class FirebaseDatabaseService {
   constructor({ firebaseAppService, logger = null, sdk = null } = {}) {
-    this._firebaseAppService = firebaseAppService;
+    this._firebaseApp = firebaseAppService;
     this._logger = logger;
     this._sdk = sdk || { getDatabase, ref, onValue };
-    this._database = null;
+    this._db = null;
   }
 
-  getDatabaseInstance() {
-    if (this._database) return this._database;
-    const app = this._firebaseAppService?.getApp();
+  getDatabase() {
+    if (this._db) return this._db;
+    const app = this._firebaseApp?.getApp();
     if (!app) {
-      this._logger?.debug('Firebase Realtime Database requested before Firebase App is configured.');
+      this._logger?.debug('Firebase Realtime Database requested before configuration.');
       return null;
     }
-    this._database = this._sdk.getDatabase(app);
-    return this._database;
+    this._db = this._sdk.getDatabase(app);
+    return this._db;
   }
 
   isAvailable() {
-    return Boolean(this._firebaseAppService?.getStatus().isReady);
+    return Boolean(this._firebaseApp?.getStatus().isReady);
   }
 
-  subscribeConnectionStatus(callback) {
-    const db = this.getDatabaseInstance();
+  subscribeConnection(callback) {
+    const db = this.getDatabase();
     if (!db) {
       callback(false);
       return () => {};

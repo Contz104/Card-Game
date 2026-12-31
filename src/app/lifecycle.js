@@ -1,21 +1,23 @@
 /**
  * BIG TWO CLUB — Application Lifecycle Manager (lifecycle.js)
- * Handles global window errors, viewport updates, and clean startup/shutdown hooks.
+ * Wires browser resize, network online/offline status into SessionManager, and error hooks.
  */
 
 import { detectDeviceProfile } from '../utils/device-detection.js';
+import { CONNECTION_STATUS } from '../services/session/session-manager.js';
 import { ERROR_CATEGORIES } from '../core/error-handler.js';
 
 export class LifecycleManager {
-  constructor({ stateManager, eventBus, errorHandler, logger } = {}) {
+  constructor({ stateManager, sessionManager, eventBus, errorHandler, logger } = {}) {
     this._state = stateManager;
+    this._sessions = sessionManager;
     this._eventBus = eventBus;
     this._errorHandler = errorHandler;
     this._logger = logger;
     this._cleanups = [];
   }
 
-  attachBrowserListeners() {
+  attach() {
     if (typeof window === 'undefined') return;
 
     const onResize = () => {
@@ -25,25 +27,20 @@ export class LifecycleManager {
     };
 
     const onOnline = () => {
-      this._state.update({ browserOnline: true }, { source: 'lifecycle:online' });
+      const updated = this._sessions.setConnectionStatus(CONNECTION_STATUS.ONLINE);
+      this._state.update({ session: updated }, { source: 'lifecycle:online' });
       this._eventBus.emit('network:online');
     };
 
     const onOffline = () => {
-      this._state.update({ browserOnline: false }, { source: 'lifecycle:offline' });
+      const updated = this._sessions.setConnectionStatus(CONNECTION_STATUS.OFFLINE);
+      this._state.update({ session: updated }, { source: 'lifecycle:offline' });
       this._eventBus.emit('network:offline');
     };
 
-    const onUnhandledError = (event) => {
+    const onError = (event) => {
       this._errorHandler.handle(event.error || event.message, {
         context: 'window:error',
-        category: ERROR_CATEGORIES.APPLICATION,
-      });
-    };
-
-    const onUnhandledRejection = (event) => {
-      this._errorHandler.handle(event.reason, {
-        context: 'window:unhandledrejection',
         category: ERROR_CATEGORIES.APPLICATION,
       });
     };
@@ -51,25 +48,21 @@ export class LifecycleManager {
     window.addEventListener('resize', onResize);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-    window.addEventListener('error', onUnhandledError);
-    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    window.addEventListener('error', onError);
 
     this._cleanups.push(() => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      window.removeEventListener('error', onUnhandledError);
-      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+      window.removeEventListener('error', onError);
     });
 
-    this._logger?.debug('Lifecycle browser listeners attached.');
+    this._logger?.debug('Lifecycle listeners attached.');
   }
 
   destroy() {
     while (this._cleanups.length > 0) {
-      const fn = this._cleanups.pop();
-      fn();
+      this._cleanups.pop()();
     }
-    this._logger?.info('Application lifecycle listeners cleaned up.');
   }
 }

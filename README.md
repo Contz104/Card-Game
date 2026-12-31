@@ -1,21 +1,19 @@
 # BIG TWO CLUB
 
-Online multiplayer playing card platform by **CONTZ104 / Starless Studio** featuring **Malaysian Big Two (Dai Di)** in a **Black, Gold & Mystic Purple** 2D pixel-art theme.
+Browser-based online multiplayer playing card platform by **CONTZ104 / Starless Studio** featuring **Malaysian Big Two (Dai Di)** in a **2D Pixel Art — Black & Gold + Mystic Purple** visual theme.
 
-- **Phase 01 / 08:** Project Foundation + Architecture + Firebase Setup (Vite + ES Modules + Firebase SDK)
-- **Full Documentation:**
-  - [Project Overview & Commands](documentation/README.md)
-  - [System Architecture](documentation/ARCHITECTURE.md)
-  - [Database Structure & Security](documentation/DATABASE_STRUCTURE.md)
-  - [Firebase Setup Guide](documentation/FIREBASE_SETUP.md)
-  - [Development Guide](documentation/DEVELOPMENT_GUIDE.md)
-  - [Pixel-Art Assets Guide](documentation/ASSETS.md)
+## Key Architectural Decision: Anonymous Guest System
+BIG TWO CLUB has **no registration, no login/logout, no email/password authentication, no Firebase Authentication, and no permanent player accounts or profiles**. Players simply enter a temporary player name when creating or joining a room.
 
-## Quick Start
+## Phase 1 Technical Foundation
+- **Frontend:** HTML5, CSS3, ES Modules, Vite
+- **Backend / Realtime:** Firebase Realtime Database + Trusted Backend Validation (`backend/functions/`)
+- **Commands:** `npm run dev`, `npm run build`, `npm run preview`, `npm test`
 
-```bash
-npm install
-npm run dev
-npm test
-npm run build
-```
+## Documentation (`docs/`)
+- [Project Architecture](docs/PROJECT_ARCHITECTURE.md)
+- [Firebase Setup Guide](docs/FIREBASE_SETUP.md)
+- [Database Schema](docs/DATABASE_SCHEMA.md)
+- [Anonymous Session Architecture](docs/ANONYMOUS_SESSION.md)
+- [Game Mode Registry](docs/GAME_MODE_REGISTRY.md)
+- [Security Architecture](docs/SECURITY_ARCHITECTURE.md)

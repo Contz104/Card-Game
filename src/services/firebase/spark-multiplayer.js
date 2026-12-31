@@ -104,8 +104,21 @@ function normalizeRoomSnapshot(raw) {
   };
 }
 
+function stripUndefinedDeep(value) {
+  if (value === undefined) return null;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => stripUndefinedDeep(item));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (v !== undefined) {
+      out[k] = stripUndefinedDeep(v);
+    }
+  }
+  return out;
+}
+
 function mapFirebaseError(err, fallbackMsg) {
-  const code = String(err?.code || err?.message || '');
+  const code = String(err?.code || err?.message || '').toLowerCase();
   if (code.includes('auth/operation-not-allowed') || code.includes('auth/admin-restricted-operation')) {
     return new AppError('Firebase Anonymous Auth is not enabled yet.', {
       category: ERROR_CATEGORIES.FIREBASE,
@@ -114,7 +127,7 @@ function mapFirebaseError(err, fallbackMsg) {
       cause: err,
     });
   }
-  if (code.includes('PERMISSION_DENIED') || code.includes('permission_denied')) {
+  if (code.includes('permission_denied') || code.includes('permission denied')) {
     return new AppError('Firebase Realtime Database permission denied.', {
       category: ERROR_CATEGORIES.FIREBASE,
       code: 'PERMISSION_DENIED',
@@ -277,7 +290,7 @@ export class SparkMultiplayerAdapter {
         1: {
           uid,
           sessionId: uid,
-          playerName: nameCheck.sanitized,
+          playerName: nameCheck.normalized,
           seatNumber: 1,
           ready: false,
           connectionStatus: 'online',
@@ -294,10 +307,10 @@ export class SparkMultiplayerAdapter {
     };
 
     try {
-      await set(ref(db, `${DB_PATHS.ROOMS}/${roomCode}`), roomRecord);
+      await set(ref(db, `${DB_PATHS.ROOMS}/${roomCode}`), stripUndefinedDeep(roomRecord));
       this._attachSeatDisconnect(roomCode, 1);
-      await this._appendRoomEvent(roomCode, 'ROOM_CREATED', `${nameCheck.sanitized} created room ${roomCode}.`);
-      await this._appendSystemChat(roomCode, `${nameCheck.sanitized} created room ${roomCode}.`);
+      await this._appendRoomEvent(roomCode, 'ROOM_CREATED', `${nameCheck.normalized} created room ${roomCode}.`);
+      await this._appendSystemChat(roomCode, `${nameCheck.normalized} created room ${roomCode}.`);
     } catch (err) {
       throw mapFirebaseError(err, 'Failed to create multiplayer room.');
     }
@@ -329,7 +342,7 @@ export class SparkMultiplayerAdapter {
       });
     }
 
-    const code = codeCheck.sanitized;
+    const code = codeCheck.normalized;
     const db = this._db();
     let snap;
     try {
@@ -384,7 +397,7 @@ export class SparkMultiplayerAdapter {
           return {
             uid,
             sessionId: uid,
-            playerName: nameCheck.sanitized,
+            playerName: nameCheck.normalized,
             seatNumber: seat,
             ready: false,
             connectionStatus: 'online',
@@ -414,8 +427,8 @@ export class SparkMultiplayerAdapter {
     }
 
     this._attachSeatDisconnect(code, claimedSeat);
-    await this._appendRoomEvent(code, 'PLAYER_JOINED', `${nameCheck.sanitized} joined Seat ${claimedSeat}.`);
-    await this._appendSystemChat(code, `${nameCheck.sanitized} joined the room (Seat ${claimedSeat}).`);
+    await this._appendRoomEvent(code, 'PLAYER_JOINED', `${nameCheck.normalized} joined Seat ${claimedSeat}.`);
+    await this._appendSystemChat(code, `${nameCheck.normalized} joined the room (Seat ${claimedSeat}).`);
 
     const freshSnap = await get(ref(db, `${DB_PATHS.ROOMS}/${code}`));
     return {
@@ -736,22 +749,25 @@ export class SparkMultiplayerAdapter {
     const enrichedPub = this._buildHostPublicState();
 
     // 1. Write public match node
-    await set(ref(db, `${DB_PATHS.MATCHES}/${matchId}`), {
-      gameId: matchId,
-      roomCode,
-      hostUid: uid,
-      status: enrichedPub.status,
-      actionSeq: 0,
-      seatUids,
-      publicState: enrichedPub,
-      updatedAt: now,
-    });
+    await set(
+      ref(db, `${DB_PATHS.MATCHES}/${matchId}`),
+      stripUndefinedDeep({
+        gameId: matchId,
+        roomCode,
+        hostUid: uid,
+        status: enrichedPub.status,
+        actionSeq: 0,
+        seatUids,
+        publicState: enrichedPub,
+        updatedAt: now,
+      })
+    );
 
     // 2. Write each human seat's private hand ONLY to `privateHands/{matchId}/{seatUid}`
     for (const p of seated) {
       if (!p.isAI) {
         const hand = engine.getPlayerHand(p.seatNumber);
-        await set(ref(db, `${DB_PATHS.PRIVATE_HANDS}/${matchId}/${p.uid}`), hand);
+        await set(ref(db, `${DB_PATHS.PRIVATE_HANDS}/${matchId}/${p.uid}`), stripUndefinedDeep(hand));
       }
     }
 
@@ -875,16 +891,19 @@ export class SparkMultiplayerAdapter {
       const seatUid = this._hostSeatUids?.[updatedSeat];
       if (seatUid && !seatUid.startsWith('ai_seat_')) {
         const hand = this._hostEngine.getPlayerHand(updatedSeat);
-        await set(ref(db, `${DB_PATHS.PRIVATE_HANDS}/${matchId}/${seatUid}`), hand);
+        await set(ref(db, `${DB_PATHS.PRIVATE_HANDS}/${matchId}/${seatUid}`), stripUndefinedDeep(hand));
       }
     }
 
-    await update(ref(db, `${DB_PATHS.MATCHES}/${matchId}`), {
-      status: pub.status,
-      actionSeq: this._hostActionSeq,
-      publicState: pub,
-      updatedAt: this._spark.getServerNow(),
-    });
+    await update(
+      ref(db, `${DB_PATHS.MATCHES}/${matchId}`),
+      stripUndefinedDeep({
+        status: pub.status,
+        actionSeq: this._hostActionSeq,
+        publicState: pub,
+        updatedAt: this._spark.getServerNow(),
+      })
+    );
 
     if (pub.status === GAME_STATES.FINISHED && this._hostMatchResult?.winner) {
       await this._appendSystemChat(

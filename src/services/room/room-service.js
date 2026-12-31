@@ -28,6 +28,8 @@ const FRIENDLY_ERRORS = Object.freeze({
   PLAYERS_DISCONNECTED: 'All 4 players must be connected before starting.',
   RECONNECT_EXPIRED: 'Your reconnection grace period expired and your seat was released.',
   INVALID_SESSION_TOKEN: 'Room session credential expired. Please rejoin the room.',
+  MAX_AI_REACHED: 'At most 3 AI opponents can occupy a 4-seat room.',
+  NOT_AI_SEAT: 'Selected seat does not contain an AI player.',
   NETWORK_UNREACHABLE: 'Unable to reach the multiplayer room server. Start it locally with `npm run server` or check your connection.',
 });
 
@@ -240,6 +242,45 @@ export class RoomService {
     return res.room;
   }
 
+  async returnToLobby() {
+    const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    const res = await this._post('/api/rooms/return-lobby', { roomId, sessionId, sessionToken });
+    this._applyRoomSnapshot(res.room);
+    return res.room;
+  }
+
+  async rematch() {
+    const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    const res = await this._post('/api/rooms/rematch', { roomId, sessionId, sessionToken });
+    this._applyRoomSnapshot(res.room);
+    return res;
+  }
+
+  async addAIPlayer({ difficulty = 'NORMAL', personality = null } = {}) {
+    const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    const res = await this._post('/api/rooms/ai/add', {
+      roomId,
+      sessionId,
+      sessionToken,
+      difficulty,
+      personality,
+    });
+    this._applyRoomSnapshot(res.room);
+    return res;
+  }
+
+  async removeAIPlayer(seatNumber) {
+    const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
+    const res = await this._post('/api/rooms/ai/remove', {
+      roomId,
+      sessionId,
+      sessionToken,
+      seatNumber: Number(seatNumber),
+    });
+    this._applyRoomSnapshot(res.room);
+    return res.room;
+  }
+
   async closeRoom() {
     const { roomId, sessionId, sessionToken } = this._requireActiveCredentials();
     const res = await this._post('/api/rooms/close', { roomId, sessionId, sessionToken });
@@ -340,6 +381,8 @@ export class RoomService {
       this._eventBus?.emit('room:closed', { roomId: room.roomId });
     } else if (room.status === 'in_game') {
       this._eventBus?.emit('room:game_started', this.getCurrentRoom());
+    } else if (eventEntry?.type === 'RETURNED_TO_LOBBY') {
+      this._eventBus?.emit('room:returned_to_lobby', this.getCurrentRoom());
     }
   }
 

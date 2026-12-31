@@ -8,6 +8,7 @@
  */
 
 import { escapeHtml, formatIsoTime } from '../utils/formatters.js';
+import { createChatPanel } from '../components/communication/chat-panel.js';
 
 function renderSeatCard({ seatNumber, player, isHost, isSelf, viewerIsHost, assetManager }) {
   const iconUrl = assetManager.getUrl(`seat${seatNumber}`);
@@ -26,18 +27,19 @@ function renderSeatCard({ seatNumber, player, isHost, isSelf, viewerIsHost, asse
     `;
   }
 
-  const isOnline = player.connectionStatus === 'online';
-  const connLabel = isOnline ? 'Online' : 'Disconnected';
+  const isAI = Boolean(player.isAI);
+  const isOnline = isAI || player.connectionStatus === 'online';
+  const connLabel = isAI ? 'AI Ready' : isOnline ? 'Online' : 'Disconnected';
   const connClass = isOnline ? 'guest-status__dot--ok' : 'guest-status__dot--error';
 
   return `
     <article
-      class="seat-card seat-pos-${seatNumber} ${player.ready ? 'seat-card--ready' : ''} ${isSelf ? 'seat-card--self' : ''}"
+      class="seat-card seat-pos-${seatNumber} ${player.ready ? 'seat-card--ready' : ''} ${isSelf ? 'seat-card--self' : ''} ${isAI ? 'seat-card--ai' : ''}"
       aria-label="Player Seat ${seatNumber}: ${escapeHtml(player.playerName)}"
     >
       <div class="seat-card__top">
         <span class="pixel-badge ${isHost ? '' : 'pixel-badge--purple'}">
-          ${isHost ? '★ HOST' : `Seat ${seatNumber}`}
+          ${isHost ? '★ HOST' : isAI ? `AI · ${escapeHtml(player.aiDifficulty || 'NORMAL')}` : `Seat ${seatNumber}`}
         </span>
         <span class="seat-card__conn">
           <span class="guest-status__dot ${connClass}" aria-hidden="true"></span>
@@ -50,7 +52,7 @@ function renderSeatCard({ seatNumber, player, isHost, isSelf, viewerIsHost, asse
         <div style="min-width: 0;">
           <strong class="seat-card__name">${escapeHtml(player.playerName)}</strong>
           <span class="pixel-mono text-muted" style="display: block;">
-            Player ${seatNumber}${isSelf ? ' (You)' : ''}
+            ${isAI ? `Seat ${seatNumber} · Bot (${escapeHtml(player.aiPersonality || 'Shadow')})` : `Player ${seatNumber}${isSelf ? ' (You)' : ''}`}
           </span>
         </div>
       </div>
@@ -60,16 +62,27 @@ function renderSeatCard({ seatNumber, player, isHost, isSelf, viewerIsHost, asse
           ${player.ready ? '✓ READY' : 'NOT READY'}
         </span>
         ${
-          viewerIsHost && !isSelf && isOnline
-            ? `<button type="button" class="pixel-btn pixel-btn--ghost seat-card__mini-btn" data-transfer-host="${seatNumber}">Make Host</button>`
-            : ''
+          viewerIsHost && isAI
+            ? `<button type="button" class="pixel-btn pixel-btn--ghost seat-card__mini-btn" data-remove-ai="${seatNumber}">Remove AI</button>`
+            : viewerIsHost && !isSelf && !isAI && isOnline
+              ? `<button type="button" class="pixel-btn pixel-btn--ghost seat-card__mini-btn" data-transfer-host="${seatNumber}">Make Host</button>`
+              : ''
         }
       </div>
     </article>
   `;
 }
 
-export function renderLobbyPage({ roomService, sessionManager, assetManager, notifications, confirmationModal, onNavigate }) {
+export function renderLobbyPage({
+  roomService,
+  sessionManager,
+  chatService = null,
+  eventBus = null,
+  assetManager,
+  notifications,
+  confirmationModal,
+  onNavigate,
+}) {
   const room = roomService.getCurrentRoom();
   const session = sessionManager.getSession();
 
@@ -100,6 +113,8 @@ export function renderLobbyPage({ roomService, sessionManager, assetManager, not
   const canStart = roomService.canHostStartGame();
   const hostPlayer = [1, 2, 3, 4].map((s) => room.players[s]).find((p) => p?.sessionId === room.hostSessionId);
   const readyCount = [1, 2, 3, 4].map((s) => room.players[s]).filter((p) => p?.ready).length;
+  const aiCount = [1, 2, 3, 4].map((s) => room.players[s]).filter((p) => p?.isAI).length;
+  const openSeats = 4 - room.playerCount;
   const events = (room.events || []).slice(-6).reverse();
 
   container.innerHTML = `
@@ -167,6 +182,21 @@ export function renderLobbyPage({ roomService, sessionManager, assetManager, not
         </div>
 
         <div class="lobby-actions">
+          ${
+            isHost && openSeats > 0 && aiCount < 3
+              ? `<div class="lobby-ai-controls">
+                   <label class="pixel-mono text-muted" for="select-ai-difficulty">AI Difficulty</label>
+                   <div class="btc-row" style="gap: 6px; width: 100%;">
+                     <select id="select-ai-difficulty" class="pixel-select" style="flex: 1; min-width: 110px;">
+                       <option value="EASY">Easy AI</option>
+                       <option value="NORMAL" selected>Normal AI</option>
+                       <option value="HARD">Hard AI</option>
+                     </select>
+                     <button type="button" id="btn-add-ai" class="pixel-btn pixel-btn--purple">+ Add AI</button>
+                   </div>
+                 </div>`
+              : ''
+          }
           <button
             type="button"
             id="btn-toggle-ready"
@@ -230,7 +260,25 @@ export function renderLobbyPage({ roomService, sessionManager, assetManager, not
           .join('')}
       </ul>
     </section>
+
+    <div id="lobby-chat-mount"></div>
   `;
+
+  let chatPanelApi = null;
+  if (chatService) {
+    const chatMount = container.querySelector('#lobby-chat-mount');
+    if (chatMount) {
+      chatPanelApi = createChatPanel({
+        chatService,
+        sessionManager,
+        eventBus,
+        notifications,
+        defaultCollapsed: false,
+        title: 'Room Chat & Quick Emotes',
+      });
+      chatMount.appendChild(chatPanelApi.element);
+    }
+  }
 
   // Copy room code
   container.querySelector('#btn-copy-code')?.addEventListener('click', async () => {
@@ -259,6 +307,33 @@ export function renderLobbyPage({ roomService, sessionManager, assetManager, not
     } catch {
       notifications.info(shareText);
     }
+  });
+
+  // Add AI Player (Host only)
+  container.querySelector('#btn-add-ai')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const difficulty = container.querySelector('#select-ai-difficulty')?.value || 'NORMAL';
+    btn.disabled = true;
+    try {
+      await roomService.addAIPlayer({ difficulty });
+    } catch (err) {
+      notifications.error(err.userMessage || err.message);
+      btn.disabled = false;
+    }
+  });
+
+  // Remove AI Player (Host only)
+  container.querySelectorAll('[data-remove-ai]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const seat = Number(btn.getAttribute('data-remove-ai'));
+      btn.disabled = true;
+      try {
+        await roomService.removeAIPlayer(seat);
+      } catch (err) {
+        notifications.error(err.userMessage || err.message);
+        btn.disabled = false;
+      }
+    });
   });
 
   // Toggle Ready
@@ -344,6 +419,10 @@ export function renderLobbyPage({ roomService, sessionManager, assetManager, not
       },
     });
   });
+
+  container.destroy = () => {
+    chatPanelApi?.destroy?.();
+  };
 
   return container;
 }

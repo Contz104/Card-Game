@@ -44,6 +44,11 @@
       'seat3 seat4';
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .gt-table-grid {
+    grid-template-columns: minmax(160px, 210px) minmax(0, 1fr) minmax(160px, 210px);
+    padding: var(--space-3);
+  }
 }
 
 @media (max-width: 768px) {
@@ -94,6 +99,56 @@
     bottom: calc(var(--mobile-nav-height) + var(--space-3));
     max-width: none;
   }
+
+  /* Tablet & Mobile Game Table: compact opponent row above center play area */
+  .gt-table-grid {
+    grid-template-areas:
+      'left top right'
+      'center center center';
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .gt-seat {
+    padding: var(--space-2);
+    gap: 6px;
+  }
+
+  .gt-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .gt-avatar__img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .gt-seat__name {
+    font-size: 0.76rem;
+  }
+
+  .gt-play-area {
+    min-height: 170px;
+    padding: var(--space-3);
+  }
+
+  .gt-action-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .gt-action-panel__buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .res-actions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 440px) {
@@ -131,6 +186,48 @@
   .btc-slider-wrap {
     width: 100%;
   }
+
+  /* 430px / 390px / 360px Mobile Game Table */
+  .gt-status-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .gt-table-grid {
+    grid-template-areas:
+      'top top'
+      'left right'
+      'center center';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gt-opp-hand__fan .pcard--sm {
+    width: 26px;
+    height: 38px;
+    margin-left: -12px;
+  }
+
+  .gt-action-panel__buttons .pixel-btn {
+    padding: 10px 8px;
+    font-size: 0.76rem;
+  }
+
+  .res-actions-grid,
+  .res-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .res-summary-card--wide {
+    grid-column: span 1;
+  }
+
+  .chat-form {
+    flex-direction: column;
+  }
+
+  .chat-feed {
+    max-height: 160px;
+  }
 }
 
 @media (max-width: 400px) {
@@ -150,5 +247,24 @@
 
   .app-main {
     padding-top: var(--space-3);
+  }
+
+  .gt-table-grid {
+    grid-template-areas: 'left center right';
+    grid-template-columns: 160px minmax(0, 1fr) 160px;
+    padding: var(--space-2);
+  }
+
+  .gt-zone--top {
+    grid-column: 1 / -1;
+  }
+
+  .gt-play-area {
+    min-height: 120px;
+    padding: var(--space-2);
+  }
+
+  .gt-opp-hand {
+    display: none;
   }
 }

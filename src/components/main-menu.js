@@ -51,6 +51,10 @@ export function renderMainMenu({ config, assetManager, session = null, storageAv
           <span aria-hidden="true">♠</span>
           <span>Game Modes</span>
         </button>
+        <button type="button" class="pixel-btn pixel-btn--ghost" data-route="history">
+          <span aria-hidden="true">◷</span>
+          <span>Match History</span>
+        </button>
         <button type="button" class="pixel-btn pixel-btn--ghost" data-open-modal="settings">
           <span aria-hidden="true">⚙</span>
           <span>Settings</span>

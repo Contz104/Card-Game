@@ -3,6 +3,8 @@
 @import './typography.css';
 @import './components.css';
 @import './cards.css';
+@import './game-table.css';
+@import './phase7.css';
 
 body.btc-body {
   background-color: var(--btc-bg);

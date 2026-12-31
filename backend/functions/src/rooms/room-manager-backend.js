@@ -41,6 +41,8 @@ export const LOBBY_EVENTS = Object.freeze({
   PLAYER_REMOVED_TIMEOUT: 'PLAYER_REMOVED_TIMEOUT',
   HOST_CHANGED: 'HOST_CHANGED',
   GAME_STARTING: 'GAME_STARTING',
+  RETURNED_TO_LOBBY: 'RETURNED_TO_LOBBY',
+  REMATCH_STARTED: 'REMATCH_STARTED',
   ROOM_CLOSED: 'ROOM_CLOSED',
 });
 
@@ -61,11 +63,49 @@ export class RoomManagerBackend {
     store = new RoomStore(),
     gracePeriodMs = 30_000,
     nowProvider = () => Date.now(),
+    gameService = null,
+    chatService = null,
+    matchHistoryService = null,
+    aiThinkDelayMs = 0,
+    autoScheduleAI = false,
   } = {}) {
     this._store = store;
     this._gracePeriodMs = gracePeriodMs;
     this._now = nowProvider;
+    this._gameService = gameService;
+    this._chatService = chatService;
+    this._matchHistoryService = matchHistoryService;
+    this._aiThinkDelayMs = Math.max(0, Number(aiThinkDelayMs) || 0);
+    this._autoScheduleAI = Boolean(autoScheduleAI);
     this._subscribers = new Map(); // roomId -> Set<listener>
+  }
+
+  getGameService() {
+    return this._gameService;
+  }
+
+  getChatService() {
+    return this._chatService;
+  }
+
+  /**
+   * Verifies room membership + sessionToken and returns authoritative player seat details
+   * (used by RoomChatService so clients can NEVER spoof sender names or room membership).
+   */
+  verifyRoomMember({ roomId, sessionId, sessionToken }) {
+    const { room } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
+    if (room.status === ROOM_STATUS.CLOSED) {
+      throw new BackendRoomError('ROOM_CLOSED', 'This room is closed.', 410);
+    }
+    const seatNumber = this._findSeatBySession(room, sessionId);
+    if (seatNumber === null || !room.players[seatNumber]) {
+      throw new BackendRoomError('SESSION_NOT_IN_ROOM', 'Player is not seated in this room.', 403);
+    }
+    return {
+      room: this._toPublicRoom(room),
+      seatNumber,
+      player: { ...room.players[seatNumber] },
+    };
   }
 
   subscribeRoom(roomId, listener) {
@@ -313,6 +353,10 @@ export class RoomManagerBackend {
       connectionStatus: 'online',
       lastActiveAt: now,
     });
+    this._matchHistoryService?.registerTrustedTokenHash?.(sessionId, hash);
+    this._chatService?.addSystemMessage?.(roomId, `${cleanName} created room ${roomCode}.`, {
+      event: LOBBY_EVENTS.ROOM_CREATED,
+    });
 
     this._emitRoomUpdate(room, LOBBY_EVENTS.ROOM_CREATED, `${cleanName} created room ${roomCode}.`, {
       seatNumber: 1,
@@ -398,6 +442,10 @@ export class RoomManagerBackend {
       currentRoom: roomId,
       connectionStatus: 'online',
       lastActiveAt: now,
+    });
+    this._matchHistoryService?.registerTrustedTokenHash?.(sessionId, hash);
+    this._chatService?.addSystemMessage?.(roomId, `${cleanName} joined the room (Seat ${emptySeat}).`, {
+      event: LOBBY_EVENTS.PLAYER_JOINED,
     });
 
     this._emitRoomUpdate(room, LOBBY_EVENTS.PLAYER_JOINED, `${cleanName} joined Seat ${emptySeat}.`, {
@@ -490,6 +538,9 @@ export class RoomManagerBackend {
     }
 
     this._store.saveRoom(room);
+    this._chatService?.addSystemMessage?.(roomId, `${leavingPlayer.playerName} left the room.`, {
+      event: LOBBY_EVENTS.PLAYER_LEFT,
+    });
     this._emitRoomUpdate(room, LOBBY_EVENTS.PLAYER_LEFT, `${leavingPlayer.playerName} left the room.`, {
       seatNumber: seat,
     });
@@ -548,6 +599,21 @@ export class RoomManagerBackend {
       `${player.playerName} disconnected (seat held during grace period).`,
       { seatNumber: seat }
     );
+    this._chatService?.addSystemMessage?.(roomId, `${player.playerName} disconnected.`, {
+      event: LOBBY_EVENTS.PLAYER_DISCONNECTED,
+    });
+
+    if (room.status === ROOM_STATUS.IN_GAME && room.gameState?.gameId && this._gameService) {
+      try {
+        this._gameService.markPlayerDisconnected({
+          gameId: room.gameState.gameId,
+          sessionId,
+          sessionToken,
+        });
+      } catch {
+        // Isolate secondary game sync errors
+      }
+    }
 
     if (nextHost) {
       this._emitRoomUpdate(
@@ -578,10 +644,16 @@ export class RoomManagerBackend {
         const player = room.players[seat];
         if (
           player &&
+          !player.isAI &&
           player.connectionStatus === 'disconnected' &&
           typeof player.disconnectedAt === 'number' &&
           now - player.disconnectedAt >= this._gracePeriodMs
         ) {
+          // During an active match (IN_GAME), preserve the seat & authoritative game state
+          // (never auto-replace a disconnected human with an AI or allow another session to steal the seat).
+          if (room.status === ROOM_STATUS.IN_GAME) {
+            continue;
+          }
           room.players[seat] = null;
           secrets?.tokenHashesBySession?.delete(player.sessionId);
           removed.push({ roomId, seatNumber: seat, playerName: player.playerName });
@@ -657,6 +729,21 @@ export class RoomManagerBackend {
       this._emitRoomUpdate(room, LOBBY_EVENTS.PLAYER_RECONNECTED, `${player.playerName} reconnected.`, {
         seatNumber: seat,
       });
+      this._chatService?.addSystemMessage?.(roomId, `${player.playerName} reconnected.`, {
+        event: LOBBY_EVENTS.PLAYER_RECONNECTED,
+      });
+    }
+
+    if (room.status === ROOM_STATUS.IN_GAME && room.gameState?.gameId && this._gameService) {
+      try {
+        this._gameService.reconnectPlayer({
+          gameId: room.gameState.gameId,
+          sessionId,
+          sessionToken,
+        });
+      } catch {
+        // Ignore if game already closed
+      }
     }
 
     return {
@@ -748,11 +835,24 @@ export class RoomManagerBackend {
       throw new BackendRoomError('PLAYERS_NOT_READY', 'All 4 players must be Ready before starting.', 409);
     }
 
-    // Transition Waiting -> Starting -> In Game (Phase 5/6 engine plugs in here)
+    // Transition Waiting -> Starting -> In Game and initialize authoritative Phase 5/6 engine
     const now = this._now();
     room.status = ROOM_STATUS.STARTING;
     room.updatedAt = now;
     this._emitRoomUpdate(room, LOBBY_EVENTS.GAME_STARTING, 'All 4 players ready! Starting Malaysian Big Two...');
+
+    const secrets = this._store.getSecrets(roomId);
+    let createdGame = null;
+    if (this._gameService) {
+      createdGame = this._gameService.createGame({
+        players: seated,
+        roomId: room.roomId,
+        roomCode: room.roomCode,
+        existingTokenHashes: secrets?.tokenHashesBySession || null,
+        thinkDelayMs: this._aiThinkDelayMs,
+        autoScheduleAI: this._autoScheduleAI,
+      });
+    }
 
     room.status = ROOM_STATUS.IN_GAME;
     room.updatedAt = now;
@@ -760,16 +860,153 @@ export class RoomManagerBackend {
       status: 'in_game',
       startedAt: now,
       gameMode: room.gameMode,
-      engineReady: false,
-      note: 'Game engine and 52-card pixel deck are implemented in Phase 5 and Phase 6.',
+      gameId: createdGame?.gameId || null,
+      engineReady: Boolean(createdGame),
+      openerSeat: createdGame?.publicState?.currentTurnSeat || null,
+      note: createdGame
+        ? 'Authoritative Malaysian Big Two match active.'
+        : 'Authoritative game service not attached to this room backend.',
     };
     this._store.saveRoom(room);
 
+    this._chatService?.addSystemMessage?.(roomId, 'Game started! Good luck to all players.', {
+      event: LOBBY_EVENTS.GAME_STARTING,
+      gameId: room.gameState.gameId,
+    });
     this._emitRoomUpdate(room, LOBBY_EVENTS.GAME_STARTING, 'Match transitioned to In Game.', {
       startedAt: now,
+      gameId: room.gameState.gameId,
     });
 
+    return {
+      room: this._toPublicRoom(room),
+      gameId: room.gameState.gameId,
+    };
+  }
+
+  /**
+   * 9B. RETURN TO LOBBY AFTER COMPLETED MATCH (Phase 7 Section 2)
+   * Preserves valid human and AI seats, clears previous game state safely, resets human readiness.
+   */
+  returnToLobby({ roomId, sessionId, sessionToken } = {}) {
+    const { room } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
+    if (room.status === ROOM_STATUS.WAITING) {
+      return { room: this._toPublicRoom(room) };
+    }
+    if (room.status !== ROOM_STATUS.IN_GAME) {
+      throw new BackendRoomError('INVALID_ROOM_STATE', 'Cannot return to lobby from this room state.', 409);
+    }
+
+    // Verify existing match has finished (or cancelled) before resetting room to lobby
+    const activeGameId = room.gameState?.gameId;
+    if (activeGameId && this._gameService) {
+      const pub = this._gameService.getPublicGameState(activeGameId);
+      if (pub.status !== 'FINISHED' && pub.status !== 'CANCELLED') {
+        throw new BackendRoomError('GAME_STILL_ACTIVE', 'Wait until the current match finishes before returning to lobby.', 409);
+      }
+    }
+
+    const now = this._now();
+    room.status = ROOM_STATUS.WAITING;
+    room.updatedAt = now;
+    room.gameState = {
+      status: 'waiting',
+      startedAt: null,
+      gameMode: room.gameMode,
+      gameId: null,
+      engineReady: false,
+    };
+
+    for (const seat of [1, 2, 3, 4]) {
+      const p = room.players[seat];
+      if (p) {
+        p.ready = Boolean(p.isAI);
+      }
+    }
+
+    this._store.saveRoom(room);
+    this._chatService?.addSystemMessage?.(roomId, 'Returned to the room lobby.', {
+      event: LOBBY_EVENTS.RETURNED_TO_LOBBY,
+    });
+    this._emitRoomUpdate(room, LOBBY_EVENTS.RETURNED_TO_LOBBY, 'Room returned to lobby. Ready up for the next match!');
+
     return { room: this._toPublicRoom(room) };
+  }
+
+  /**
+   * 9C. PLAY AGAIN / REMATCH (Phase 7 Section 2)
+   * Safely resets completed match state, preserves valid human & AI seats, and starts a brand-new authoritative game.
+   */
+  rematch({ roomId, sessionId, sessionToken } = {}) {
+    this.processExpiredGracePeriods();
+    const { room, secrets } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
+
+    try {
+      assertRoomHost(room, sessionId);
+    } catch {
+      throw new BackendRoomError('UNAUTHORIZED_HOST', 'Only the room host can start a rematch.', 403);
+    }
+
+    if (room.status === ROOM_STATUS.IN_GAME && room.gameState?.gameId && this._gameService) {
+      const prevPub = this._gameService.getPublicGameState(room.gameState.gameId);
+      if (prevPub.status !== 'FINISHED' && prevPub.status !== 'CANCELLED') {
+        throw new BackendRoomError('GAME_STILL_ACTIVE', 'Cannot start a rematch while a match is still in progress.', 409);
+      }
+    } else if (room.status !== ROOM_STATUS.WAITING) {
+      throw new BackendRoomError('INVALID_ROOM_STATE', 'Room cannot start a rematch from its current state.', 409);
+    }
+
+    const seated = [1, 2, 3, 4].map((s) => room.players[s]).filter(Boolean);
+    if (seated.length !== 4) {
+      throw new BackendRoomError('NOT_ENOUGH_PLAYERS', 'All 4 seats must be occupied for a rematch.', 409);
+    }
+    if (!seated.every((p) => p.isAI || p.connectionStatus === 'online')) {
+      throw new BackendRoomError('PLAYERS_DISCONNECTED', 'All 4 players must be online for a rematch.', 409);
+    }
+
+    const now = this._now();
+    for (const p of seated) {
+      p.ready = true;
+    }
+
+    let createdGame = null;
+    if (this._gameService) {
+      createdGame = this._gameService.createGame({
+        players: seated,
+        roomId: room.roomId,
+        roomCode: room.roomCode,
+        existingTokenHashes: secrets?.tokenHashesBySession || null,
+        thinkDelayMs: this._aiThinkDelayMs,
+        autoScheduleAI: this._autoScheduleAI,
+      });
+    }
+
+    room.status = ROOM_STATUS.IN_GAME;
+    room.updatedAt = now;
+    room.gameState = {
+      status: 'in_game',
+      startedAt: now,
+      gameMode: room.gameMode,
+      gameId: createdGame?.gameId || null,
+      engineReady: Boolean(createdGame),
+      openerSeat: createdGame?.publicState?.currentTurnSeat || null,
+      rematch: true,
+    };
+    this._store.saveRoom(room);
+
+    this._chatService?.addSystemMessage?.(roomId, 'New rematch started! Cards dealt fresh.', {
+      event: LOBBY_EVENTS.REMATCH_STARTED,
+      gameId: room.gameState.gameId,
+    });
+    this._emitRoomUpdate(room, LOBBY_EVENTS.REMATCH_STARTED, 'New rematch started!', {
+      startedAt: now,
+      gameId: room.gameState.gameId,
+    });
+
+    return {
+      room: this._toPublicRoom(room),
+      gameId: room.gameState.gameId,
+    };
   }
 
   /**

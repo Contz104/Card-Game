@@ -17,3 +17,8 @@
 5. **Credential & Environment Hygiene:**
    - `.env`, `.env.local`, and Firebase Admin service account JSON files are excluded via `.gitignore`.
    - Firebase Admin private keys must NEVER be imported or bundled into `src/`.
+6. **Authoritative Gameplay & Anti-Cheat Enforcement (Phase 6):**
+   - Every `/api/games/:gameId/*` HTTP and SSE request validates both `sessionId` and server-issued `sessionToken` against `tokenHash`.
+   - SSE streams (`/api/games/:gameId/events`) emit strictly public state — never private hands or deck state.
+   - `AuthoritativeGameService` validates turn ownership, card ownership, combination legality (`MoveValidator`), and idempotent `actionId` replay protection (`409 DUPLICATE_ACTION`).
+   - Disconnected human players retain exclusive ownership of their seat and private hand; spoofed reconnection attempts are rejected with `403`, and disconnected humans are never silently replaced by AI.

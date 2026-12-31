@@ -60,6 +60,37 @@
           ".write": false
         }
       }
+    },
+    "matchHistory": {
+      "$sessionId": {
+        ".read": false,
+        ".write": false,
+        "$matchId": {
+          ".read": false,
+          ".write": false,
+          "gameMode": { ".validate": "newData.isString()" },
+          "completedAt": { ".validate": "newData.isNumber()" },
+          "duration": { ".validate": "newData.isNumber()" },
+          "winner": { ".read": false, ".write": false },
+          "playerSummaries": { ".read": false, ".write": false },
+          "standings": { ".read": false, ".write": false }
+        }
+      }
+    },
+    "roomMessages": {
+      "$roomId": {
+        ".read": false,
+        ".write": false,
+        "$messageId": {
+          ".read": false,
+          ".write": false,
+          "senderSessionId": { ".validate": "newData.isString()" },
+          "senderName": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "messageType": { ".validate": "newData.val() == 'text' || newData.val() == 'quick_chat' || newData.val() == 'emote' || newData.val() == 'system'" },
+          "messageContent": { ".validate": "newData.isString() && newData.val().length <= 160" },
+          "timestamp": { ".validate": "newData.isNumber()" }
+        }
+      }
     }
   }
 }

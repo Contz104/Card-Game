@@ -8,6 +8,7 @@ import { escapeHtml } from '../utils/formatters.js';
 export const NAV_ITEMS = Object.freeze([
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'game-modes', label: 'Modes', icon: '♠' },
+  { id: 'history', label: 'History', icon: '◷' },
   { id: 'help', label: 'Rules', icon: '?' },
 ]);
 

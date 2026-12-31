@@ -16,6 +16,10 @@ import { PlayerNameManager } from '../services/session/player-name-manager.js';
 import { FirebaseSessionSyncService } from '../services/session/firebase-session-sync.js';
 import { SettingsManager } from '../services/settings/settings-manager.js';
 import { RoomService } from '../services/room/room-service.js';
+import { GameService } from '../services/game/game-service.js';
+import { ClientMatchHistoryService } from '../services/history/match-history-service.js';
+import { ClientChatService } from '../services/communication/chat-service.js';
+import { SoundEffectsService } from '../services/audio/sound-effects.js';
 import { GameModeRegistry } from '../game-modes/registry/game-mode-registry.js';
 import { MALAYSIAN_BIG_TWO_MODE } from '../game-modes/big-two/index.js';
 import { AssetManager } from '../assets/asset-manager.js';
@@ -25,20 +29,23 @@ import { ConfirmationModal } from '../components/confirmation-modal.js';
 import { CreateRoomModal } from '../components/create-room-modal.js';
 import { JoinRoomModal } from '../components/join-room-modal.js';
 import { SettingsModal } from '../components/settings-modal.js';
+import { MatchDetailsModal } from '../components/history/match-details-modal.js';
 import { SessionExpiredNotification } from '../components/session-expired-notification.js';
 import { createSessionErrorMessage } from '../components/session-error-message.js';
 import { renderGuestSessionStatus } from '../components/guest-session-status.js';
 import { renderHeaderMarkup, renderMobileNavMarkup, syncActiveNav } from '../components/responsive-navigation.js';
 import { renderMainMenu } from '../components/main-menu.js';
+import { renderGameResultsScreen } from '../components/results/game-results-screen.js';
 import { renderGameModesPage } from '../pages/game-modes-page.js';
 import { renderHelpRulesPage } from '../pages/help-rules-page.js';
 import { renderLobbyPage } from '../pages/lobby-page.js';
-import { renderGamePlaceholderPage } from '../pages/game-placeholder-page.js';
+import { renderGameTablePage } from '../pages/game-table-page.js';
+import { renderMatchHistoryPage } from '../pages/match-history-page.js';
 import { LifecycleManager } from './lifecycle.js';
 import { detectDeviceProfile } from '../utils/device-detection.js';
 import { escapeHtml } from '../utils/formatters.js';
 
-const VALID_ROUTES = new Set(['home', 'game-modes', 'help', 'lobby', 'game']);
+const VALID_ROUTES = new Set(['home', 'game-modes', 'help', 'lobby', 'game', 'results', 'history']);
 
 export class BigTwoClubApp {
   constructor({ envOverrides = null, firebaseSdk = null, storage = undefined, roomApiBaseUrl = null } = {}) {
@@ -87,6 +94,29 @@ export class BigTwoClubApp {
       eventBus: this.eventBus,
       logger: this.logger.child('room'),
     });
+    this.gameService = new GameService({
+      apiBaseUrl: roomApiBaseUrl,
+      sessionManager: this.sessionManager,
+      roomService: this.roomService,
+      eventBus: this.eventBus,
+      logger: this.logger.child('game'),
+    });
+    this.soundEffects = new SoundEffectsService({ settingsManager: this.settingsManager });
+    this.matchHistoryService = new ClientMatchHistoryService({
+      apiBaseUrl: roomApiBaseUrl,
+      sessionManager: this.sessionManager,
+      roomService: this.roomService,
+      eventBus: this.eventBus,
+      storage,
+    });
+    this.chatService = new ClientChatService({
+      apiBaseUrl: roomApiBaseUrl,
+      sessionManager: this.sessionManager,
+      roomService: this.roomService,
+      eventBus: this.eventBus,
+      soundEffects: this.soundEffects,
+    });
+    this.matchDetailsModal = new MatchDetailsModal({ notifications: this.notifications });
 
     this.gameModeRegistry = new GameModeRegistry({
       logger: this.logger.child('modes'),
@@ -143,6 +173,7 @@ export class BigTwoClubApp {
     });
 
     this._rootEl = null;
+    this._activeRouteCleanup = null;
   }
 
   resolveRoute(rawHash) {
@@ -220,6 +251,7 @@ export class BigTwoClubApp {
       this.createRoomModal.attach(modalRootEl);
       this.joinRoomModal.attach(modalRootEl);
       this.settingsModal.attach(modalRootEl);
+      this.matchDetailsModal.attach(modalRootEl);
       this.lifecycle.attach();
       this._renderShell(rootEl);
 
@@ -238,12 +270,21 @@ export class BigTwoClubApp {
 
       this._bindDelegatedEvents();
 
-      // Attempt automatic reconnection if tab refreshed while seated in a room
+      // Attempt automatic reconnection if tab refreshed while seated in a room or active game
       let initialRoute = typeof window !== 'undefined' ? this.resolveRoute(window.location.hash) : 'home';
       if (sessionInit.session?.currentRoom && this.roomService.getSessionToken()) {
         const rec = await this.roomService.attemptReconnect();
         if (rec.reconnected && rec.room) {
-          initialRoute = rec.room.status === 'in_game' ? 'game' : 'lobby';
+          if (rec.room.status === 'in_game' && rec.room.gameState?.gameId) {
+            initialRoute = 'game';
+            try {
+              await this.gameService.reconnectGame(rec.room.gameState.gameId);
+            } catch {
+              // Handled gracefully by game table page
+            }
+          } else {
+            initialRoute = 'lobby';
+          }
           this.notifications.success(`Reconnected to room ${rec.room.roomCode}!`);
         }
       }
@@ -295,8 +336,11 @@ export class BigTwoClubApp {
     // Real-time room updates
     this.eventBus.subscribe('room:updated', (room) => {
       this.stateManager.update({ activeRoom: room }, { source: 'room:updated' });
+      if (room?.roomId && room.status !== 'closed' && this.chatService.getRoomId() !== room.roomId) {
+        this.chatService.connect(room.roomId).catch(() => {});
+      }
       const route = this.stateManager.getState().activeRoute;
-      if (route === 'lobby' || route === 'game') {
+      if (route === 'lobby') {
         this._renderRoute(route);
       }
     });
@@ -307,14 +351,75 @@ export class BigTwoClubApp {
       }
     });
 
-    this.eventBus.subscribe('room:game_started', () => {
-      this.notifications.success('All 4 players ready — Match starting!');
+    this.eventBus.subscribe('room:game_started', async (room) => {
+      const gameId = room?.gameState?.gameId;
+      if (gameId && this.gameService.getGameId() !== gameId) {
+        try {
+          await this.gameService.loadGameState(gameId);
+        } catch (err) {
+          this.logger.warn('Failed preloading game state on room start:', err?.message);
+        }
+      }
       this.navigate('game');
     });
 
+    this.eventBus.subscribe('room:returned_to_lobby', () => {
+      this.gameService.leaveGame();
+      this.navigate('lobby');
+    });
+
+    this.eventBus.subscribe('room:left', () => {
+      this.chatService.disconnect();
+    });
+
     this.eventBus.subscribe('room:closed', () => {
+      this.gameService.leaveGame();
+      this.chatService.disconnect();
       this.notifications.warning('This room was closed.');
       this.navigate('home');
+    });
+
+    // Game completion -> victory SFX + authoritative match history + transition to Results Screen
+    this.eventBus.subscribe('game:finished', async (payload) => {
+      this.soundEffects.playVictoryFanfare();
+      let resultObj = payload?.matchResult || null;
+      let localSeatNumber = payload?.localSeatNumber ?? this.gameService.getSeatNumber();
+      let localOutcome = payload?.localOutcome ?? null;
+      let localPlacement = payload?.localPlacement ?? null;
+
+      if (!resultObj && payload?.gameId) {
+        try {
+          const fetched = await this.gameService.fetchMatchResult(payload.gameId);
+          resultObj = fetched?.result || null;
+          localSeatNumber = fetched?.localSeatNumber ?? localSeatNumber;
+          localOutcome = fetched?.localOutcome ?? localOutcome;
+          localPlacement = fetched?.localPlacement ?? localPlacement;
+        } catch {
+          // Fallback to publicState summary
+        }
+      }
+
+      if (resultObj) {
+        this.matchHistoryService.recordCompletedMatch(resultObj, {
+          localSeatNumber,
+          localOutcome,
+          localPlacement,
+        });
+      }
+
+      this.navigate('results');
+    });
+
+    // Forward key gameplay notifications to toast manager (avoiding noisy subtle duplicates)
+    this.eventBus.subscribe('game:notification', (entry) => {
+      if (!entry?.message || entry.subtle) return;
+      if (entry.code === 'YOUR_TURN' || entry.code === 'TRICK_COMPLETED' || entry.code === 'GAME_FINISHED') {
+        this.notifications.success(entry.message);
+      } else if (entry.code === 'PLAYER_DISCONNECTED' || entry.code === 'CONNECTION_LOST') {
+        this.notifications.warning(entry.message);
+      } else if (entry.code === 'PLAYER_RECONNECTED') {
+        this.notifications.info(entry.message);
+      }
     });
 
     // Reconnect automatically when browser returns online
@@ -322,6 +427,14 @@ export class BigTwoClubApp {
       if (this.roomService.isInRoom() || this.sessionManager.getSession()?.currentRoom) {
         const res = await this.roomService.attemptReconnect();
         if (res.reconnected) {
+          const activeGameId = this.gameService.getGameId() || res.room?.gameState?.gameId;
+          if (res.room?.status === 'in_game' && activeGameId) {
+            try {
+              await this.gameService.reconnectGame(activeGameId);
+            } catch {
+              // Handled inside game table page
+            }
+          }
           this.notifications.success('Reconnected to room!');
         }
       }
@@ -329,6 +442,7 @@ export class BigTwoClubApp {
 
     this.eventBus.subscribe('network:offline', () => {
       this.roomService.reportDisconnect();
+      this.gameService.reportDisconnect();
     });
   }
 
@@ -380,6 +494,15 @@ export class BigTwoClubApp {
 
   _renderRoute(route) {
     if (!this._rootEl) return;
+    if (this._activeRouteCleanup) {
+      try {
+        this._activeRouteCleanup();
+      } catch {
+        // Ignore cleanup errors
+      }
+      this._activeRouteCleanup = null;
+    }
+
     const viewRoot = this._rootEl.querySelector('#route-view-root');
     if (!viewRoot) return;
     viewRoot.innerHTML = '';
@@ -391,26 +514,56 @@ export class BigTwoClubApp {
       });
     } else if (route === 'help') {
       viewRoot.appendChild(renderHelpRulesPage({ assetManager: this.assetManager }));
-    } else if (route === 'lobby') {
+    } else if (route === 'history') {
       viewRoot.appendChild(
-        renderLobbyPage({
+        renderMatchHistoryPage({
+          historyService: this.matchHistoryService,
+          matchDetailsModal: this.matchDetailsModal,
+          confirmationModal: this.confirmationModal,
+          notifications: this.notifications,
+        })
+      );
+    } else if (route === 'results') {
+      viewRoot.appendChild(
+        renderGameResultsScreen({
+          resultPayload: this.gameService.getLastMatchResult(),
           roomService: this.roomService,
-          sessionManager: this.sessionManager,
-          assetManager: this.assetManager,
+          gameService: this.gameService,
+          chatService: this.chatService,
           notifications: this.notifications,
           confirmationModal: this.confirmationModal,
           onNavigate: (r) => this.navigate(r),
         })
       );
+    } else if (route === 'lobby') {
+      const lobbyEl = renderLobbyPage({
+        roomService: this.roomService,
+        sessionManager: this.sessionManager,
+        chatService: this.chatService,
+        eventBus: this.eventBus,
+        assetManager: this.assetManager,
+        notifications: this.notifications,
+        confirmationModal: this.confirmationModal,
+        onNavigate: (r) => this.navigate(r),
+      });
+      if (typeof lobbyEl.destroy === 'function') {
+        this._activeRouteCleanup = lobbyEl.destroy;
+      }
+      viewRoot.appendChild(lobbyEl);
     } else if (route === 'game') {
-      viewRoot.appendChild(
-        renderGamePlaceholderPage({
-          roomService: this.roomService,
-          assetManager: this.assetManager,
-          notifications: this.notifications,
-          onNavigate: (r) => this.navigate(r),
-        })
-      );
+      const page = renderGameTablePage({
+        roomService: this.roomService,
+        gameService: this.gameService,
+        sessionManager: this.sessionManager,
+        chatService: this.chatService,
+        eventBus: this.eventBus,
+        assetManager: this.assetManager,
+        notifications: this.notifications,
+        confirmationModal: this.confirmationModal,
+        onNavigate: (r) => this.navigate(r),
+      });
+      this._activeRouteCleanup = page.destroy;
+      viewRoot.appendChild(page.element);
     } else {
       viewRoot.innerHTML = renderMainMenu({
         config: this.config,

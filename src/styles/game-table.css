@@ -1,0 +1,419 @@
+/* ==========================================================================
+   BIG TWO CLUB — 2D Pixel-Art Game Table Interface (game-table.css)
+   Phase 6 Sections 1, 2, 8 & 14: Black, Gold & Mystic Purple Dark Fantasy Table
+   ========================================================================== */
+
+.gt-root {
+  gap: var(--space-3);
+}
+
+.gt-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.gt-header__left,
+.gt-header__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.gt-header__sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-border);
+  font-size: 0.72rem;
+}
+
+.gt-status-panel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+}
+
+.gt-status-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.gt-status-item strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.gt-banner {
+  padding: 8px var(--space-3);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+  text-align: center;
+  font-size: 0.78rem;
+}
+
+.gt-banner--info { border-color: var(--btc-purple-bright); color: var(--btc-white); }
+.gt-banner--success { border-color: var(--btc-success); color: var(--btc-success); }
+.gt-banner--warning { border-color: var(--btc-gold); color: var(--btc-gold-highlight); }
+.gt-banner--error { border-color: var(--btc-error); color: var(--btc-error); }
+
+/* 4-Seat Desktop Felt Table Grid */
+.gt-table-grid {
+  display: grid;
+  grid-template-areas:
+    '. top .'
+    'left center right';
+  grid-template-columns: minmax(190px, 240px) minmax(0, 1fr) minmax(190px, 240px);
+  gap: var(--space-3);
+  align-items: stretch;
+  padding: var(--space-4);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(113, 55, 168, 0.32) 0%, rgba(36, 21, 53, 0.92) 55%, rgba(18, 16, 24, 0.98) 100%);
+  border: 3px solid var(--btc-gold);
+  box-shadow: inset 0 0 0 3px var(--btc-black), 0 6px 0 var(--btc-black);
+}
+
+.gt-zone--top { grid-area: top; }
+.gt-zone--left { grid-area: left; display: flex; flex-direction: column; justify-content: center; }
+.gt-zone--center { grid-area: center; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.gt-zone--right { grid-area: right; display: flex; flex-direction: column; justify-content: center; }
+
+/* Player Seats */
+.gt-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space-3);
+  background-color: rgba(11, 11, 11, 0.88);
+  border: 2px solid var(--btc-border);
+  box-shadow: 0 3px 0 var(--btc-black);
+  min-width: 0;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.gt-seat--active {
+  border-color: var(--btc-gold);
+  box-shadow: 0 0 0 2px rgba(214, 173, 85, 0.35), 0 4px 0 var(--btc-black);
+}
+
+.gt-seat--passed {
+  opacity: 0.78;
+}
+
+.gt-seat--offline {
+  border-color: var(--btc-error);
+}
+
+.gt-seat--local {
+  background-color: var(--btc-black);
+  border-color: var(--btc-purple);
+}
+
+.gt-seat--local.gt-seat--active {
+  border-color: var(--btc-gold);
+}
+
+.gt-seat__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.gt-seat__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.gt-seat__conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  color: var(--btc-grey);
+}
+
+.gt-seat__body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gt-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--btc-surface);
+  border: 2px solid var(--btc-gold);
+}
+
+.gt-avatar--ai {
+  border-color: var(--btc-purple-bright);
+}
+
+.gt-avatar__ai-tag {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px 4px;
+  background-color: var(--btc-purple);
+  color: var(--btc-white);
+  border: 1px solid var(--btc-black);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.56rem;
+}
+
+.gt-seat__info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gt-seat__name {
+  display: block;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gt-seat__action {
+  display: block;
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gt-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background-color: var(--btc-purple-dark);
+  border: 2px solid var(--btc-gold);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.8rem;
+  color: var(--btc-gold-highlight);
+  flex-shrink: 0;
+}
+
+.gt-counter--low {
+  border-color: var(--btc-error);
+  color: #FF8A8A;
+}
+
+.gt-counter--zero {
+  border-color: var(--btc-success);
+  color: var(--btc-success);
+}
+
+.gt-pass-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background-color: rgba(214, 91, 91, 0.2);
+  border: 1px solid var(--btc-error);
+  color: #FF9C9C;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.64rem;
+}
+
+/* Opponent Face-Down Fan */
+.gt-opp-hand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+  overflow: hidden;
+}
+
+.gt-opp-hand__fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gt-opp-hand__fan .pcard--sm {
+  width: 34px;
+  height: 48px;
+  margin-left: -14px;
+  border-width: 2px;
+  box-shadow: 0 2px 0 var(--btc-black);
+}
+
+.gt-opp-hand__fan .pcard--sm:first-child {
+  margin-left: 0;
+}
+
+/* Center Play Area */
+.gt-play-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  min-height: 230px;
+  background-color: rgba(11, 11, 11, 0.72);
+  border: 2px solid rgba(214, 173, 85, 0.5);
+  text-align: center;
+}
+
+.gt-turn-indicator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px var(--space-4);
+  background-color: var(--btc-surface);
+  border: 2px solid var(--btc-purple);
+  width: 100%;
+}
+
+.gt-turn-indicator--mine {
+  border-color: var(--btc-gold);
+  background-color: rgba(214, 173, 85, 0.14);
+}
+
+.gt-turn-indicator--finished {
+  border-color: var(--btc-success);
+  background-color: rgba(99, 184, 121, 0.15);
+}
+
+.gt-turn-indicator__title {
+  font-family: var(--font-pixel-ui);
+  font-size: 0.9rem;
+  color: var(--btc-gold-highlight);
+}
+
+.gt-turn-indicator__sub {
+  font-size: 0.74rem;
+  color: var(--btc-white);
+}
+
+.gt-trick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.gt-trick__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gt-trick__empty-title {
+  margin: 0;
+  font-family: var(--font-pixel-ui);
+  color: var(--btc-gold);
+  font-size: 0.88rem;
+}
+
+.gt-trick__cards {
+  width: 100%;
+}
+
+.gt-trick__passes {
+  font-size: 0.74rem;
+}
+
+/* Local Hand + Action Panel */
+.gt-local-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-color: var(--btc-gold);
+}
+
+.gt-action-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+}
+
+.gt-action-panel__preview {
+  font-size: 0.82rem;
+}
+
+.gt-preview--invalid {
+  color: #FF8A8A;
+}
+
+.gt-action-panel__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.gt-finish-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+/* Lobby AI Controls (Phase 6) */
+.lobby-ai-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2);
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-purple);
+  width: 100%;
+}
+
+.pixel-select {
+  min-height: 40px;
+  padding: 6px 10px;
+  background-color: var(--btc-surface);
+  color: var(--btc-white);
+  border: 2px solid var(--btc-gold);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.8rem;
+}
+
+.pixel-btn--purple {
+  background-color: var(--btc-purple);
+  border-color: var(--btc-purple-bright);
+  color: var(--btc-white);
+}
+
+.pixel-btn--purple:hover:not(:disabled) {
+  background-color: var(--btc-purple-bright);
+}

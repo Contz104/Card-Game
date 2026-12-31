@@ -1,0 +1,338 @@
+/* ==========================================================================
+   BIG TWO CLUB — Phase 7 Styles: Results, Match History & Room Chat
+   Theme: Black (#0B0B0B), Dark (#121018), Gold (#D6AD55), Mystic Purple (#7137A8)
+   ========================================================================== */
+
+/* Results Screen */
+.res-winner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(214, 173, 85, 0.22) 0%, rgba(36, 21, 53, 0.85) 60%, var(--btc-surface) 100%);
+}
+
+.res-trophy {
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  color: var(--btc-gold-highlight);
+  background-color: var(--btc-black);
+  border: 3px solid var(--btc-gold);
+  box-shadow: 0 0 0 3px var(--btc-purple), 0 6px 0 var(--btc-black);
+}
+
+.res-standings-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.res-standing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+}
+
+.res-standing-row--winner {
+  border-color: var(--btc-gold);
+  background-color: rgba(214, 173, 85, 0.08);
+}
+
+.res-standing-row--self {
+  box-shadow: inset 3px 0 0 var(--btc-purple-bright);
+}
+
+.res-standing-row__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.res-rank-chip {
+  min-width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel-ui);
+  font-size: 0.82rem;
+  background-color: var(--btc-surface);
+  border: 2px solid var(--btc-border);
+}
+
+.res-rank-chip--gold {
+  border-color: var(--btc-gold);
+  color: var(--btc-gold-highlight);
+  background-color: var(--btc-purple-dark);
+}
+
+.res-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.res-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-border);
+  font-size: 0.86rem;
+}
+
+.res-summary-card--wide {
+  grid-column: span 2;
+}
+
+.res-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Match History Page */
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.history-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.history-card__top,
+.history-card__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.history-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Room Communication / Chat Panel */
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-color: var(--btc-purple);
+  padding: var(--space-3) var(--space-4);
+}
+
+.chat-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.chat-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chat-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: var(--space-2);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+}
+
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  background-color: var(--btc-surface);
+  border-left: 3px solid var(--btc-purple);
+  font-size: 0.84rem;
+  word-break: break-word;
+}
+
+.chat-msg--self {
+  border-left-color: var(--btc-gold);
+}
+
+.chat-msg--system {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  background-color: rgba(113, 55, 168, 0.2);
+  border-left-color: var(--btc-gold);
+  font-size: 0.78rem;
+}
+
+.chat-msg__sys-tag {
+  padding: 1px 5px;
+  background-color: var(--btc-gold);
+  color: var(--btc-black);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.62rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.chat-msg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.chat-msg__sender {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-msg__role {
+  font-size: 0.64rem;
+  color: var(--btc-gold);
+}
+
+.chat-msg__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-msg__time {
+  font-size: 0.66rem;
+  color: var(--btc-grey);
+  margin-left: auto;
+}
+
+.chat-msg__mini-act {
+  background: none;
+  border: 1px solid var(--btc-border);
+  color: var(--btc-grey);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.6rem;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+
+.chat-msg__mini-act:hover {
+  border-color: var(--btc-gold);
+  color: var(--btc-white);
+}
+
+.chat-msg__quick {
+  display: inline-block;
+  padding: 2px 8px;
+  background-color: rgba(214, 173, 85, 0.14);
+  border: 1px solid var(--btc-gold);
+  color: var(--btc-gold-highlight);
+}
+
+.chat-msg__emote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 2px solid var(--btc-gold);
+  background-color: var(--btc-purple-dark);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.78rem;
+}
+
+.chat-msg__emote-sym {
+  font-size: 1rem;
+}
+
+.chat-emote--gold { border-color: var(--btc-gold); color: var(--btc-gold-highlight); }
+.chat-emote--purple { border-color: var(--btc-purple-bright); color: var(--btc-white); }
+.chat-emote--success { border-color: var(--btc-success); color: var(--btc-success); }
+.chat-emote--muted { border-color: var(--btc-grey); color: var(--btc-grey); }
+
+.chat-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-tab-btn {
+  padding: 4px 10px;
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-border);
+  color: var(--btc-grey);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.chat-tab-btn.is-active {
+  border-color: var(--btc-gold);
+  color: var(--btc-gold-highlight);
+}
+
+.chat-quick-bar,
+.chat-emote-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-chip,
+.chat-emote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-purple);
+  color: var(--btc-white);
+  font-family: var(--font-pixel-ui);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.chat-chip:hover,
+.chat-emote-btn:hover {
+  border-color: var(--btc-gold);
+  color: var(--btc-gold-highlight);
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-form__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-form__send {
+  flex-shrink: 0;
+}

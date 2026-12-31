@@ -559,3 +559,88 @@
   padding-bottom: var(--space-4);
   border-bottom: 2px solid var(--btc-border);
 }
+
+/* Phase 3: Guest Session Status, Loader & Banners */
+.guest-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+  text-align: left;
+}
+
+.guest-status__group,
+.guest-status__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.guest-status__dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+}
+
+.guest-status__dot--ok { background-color: var(--btc-success); }
+.guest-status__dot--warn { background-color: var(--btc-warning); }
+.guest-status__dot--error { background-color: var(--btc-error); }
+
+.guest-status__name {
+  font-family: var(--font-pixel-ui);
+  font-size: 0.78rem;
+  color: var(--btc-white);
+}
+
+.session-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background-color: var(--btc-purple-dark);
+  border: 2px solid var(--btc-purple);
+}
+
+.session-loader__pips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.session-loader__pip {
+  width: 8px;
+  height: 8px;
+  background-color: var(--btc-gold);
+  animation: btcFloat 0.9s steps(3, end) infinite;
+}
+
+.session-loader__pip:nth-child(2) { animation-delay: 150ms; }
+.session-loader__pip:nth-child(3) { animation-delay: 300ms; }
+
+.session-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-gold);
+}
+
+.session-banner--error {
+  border-color: var(--btc-error);
+}
+
+.session-banner--warn {
+  border-color: var(--btc-warning);
+}
+
+.session-banner__content {
+  flex: 1;
+  min-width: 200px;
+}

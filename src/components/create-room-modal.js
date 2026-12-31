@@ -1,16 +1,30 @@
 /**
  * BIG TWO CLUB — Create Room Modal Component (create-room-modal.js)
- * Phase 2 Section 3: Reuses PlayerNameInput; validates inputs locally without faking room creation.
+ * Phase 3 Integration: Uses PlayerNameManager + PlayerNameInput + SessionLoadingIndicator,
+ * preserves entered name across Create Room <-> Join Room, and prepares RTDB session payload
+ * without faking real room creation (deferred to Phase 4).
  */
 
 import { createPlayerNameInput } from './player-name-input.js';
+import { renderSessionLoadingIndicator } from './session-loading-indicator.js';
 import { validateRoomPasscode } from '../utils/validators.js';
 import { escapeHtml } from '../utils/formatters.js';
+import { SESSION_STATES } from '../services/session/session-manager.js';
 
 export class CreateRoomModal {
-  constructor({ rootEl = null, sessionManager, gameModeRegistry, notifications, confirmationModal } = {}) {
+  constructor({
+    rootEl = null,
+    sessionManager,
+    playerNameManager,
+    sessionSync = null,
+    gameModeRegistry,
+    notifications,
+    confirmationModal,
+  } = {}) {
     this._rootEl = rootEl;
     this._sessions = sessionManager;
+    this._playerNames = playerNameManager;
+    this._sessionSync = sessionSync;
     this._registry = gameModeRegistry;
     this._notifications = notifications;
     this._confirm = confirmationModal;
@@ -36,7 +50,6 @@ export class CreateRoomModal {
     this._isOpen = true;
 
     const registeredModes = this._registry.listRegistered();
-    const currentName = this._sessions.getSession()?.playerName || '';
 
     this._rootEl.innerHTML = `
       <div class="modal-backdrop" data-modal-backdrop="true">
@@ -96,9 +109,7 @@ export class CreateRoomModal {
               <span id="cr-passcode-error" class="btc-field__error" role="alert" hidden></span>
             </div>
 
-            <p class="text-muted" style="margin: 0; font-size: 0.82rem;">
-              Phase 2 builds and validates the interface only. Live room creation and room codes will connect in the multiplayer room phase.
-            </p>
+            <div id="cr-loading-slot" hidden></div>
 
             <div class="modal-card__footer">
               <button type="button" class="pixel-btn pixel-btn--ghost" data-modal-close="true">Cancel</button>
@@ -109,12 +120,17 @@ export class CreateRoomModal {
       </div>
     `;
 
-    const nameField = createPlayerNameInput({ idPrefix: 'cr-player-name', initialValue: currentName, showPreview: true });
+    const nameField = createPlayerNameInput({
+      idPrefix: 'cr-player-name',
+      playerNameManager: this._playerNames,
+      showPreview: true,
+    });
     this._rootEl.querySelector('#cr-name-slot').appendChild(nameField.element);
 
     const passcodeField = this._rootEl.querySelector('#cr-passcode-field');
     const passcodeInput = this._rootEl.querySelector('#cr-passcode-input');
     const passcodeError = this._rootEl.querySelector('#cr-passcode-error');
+    const loadingSlot = this._rootEl.querySelector('#cr-loading-slot');
     const submitBtn = this._rootEl.querySelector('#cr-submit-btn');
 
     const getVisibility = () => this._rootEl.querySelector('input[name="roomVisibility"]:checked')?.value || 'private';
@@ -159,20 +175,26 @@ export class CreateRoomModal {
         passcodeInput.classList.remove('btc-input--invalid');
       }
 
-      // Persist temporary player name in anonymous local guest session
-      this._sessions.updatePlayerName(nameCheck.normalized);
+      // Associate validated temporary player name with anonymous guest session
+      const { session } = this._playerNames.applyPlayerName(nameCheck.normalized);
+      this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
+      this._sessionSync?.prepareSyncEnvelope(this._sessions.getSession());
 
+      nameField.setLoading(true);
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Validating...';
+      loadingSlot.hidden = false;
+      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: 'Preparing guest session for room...' });
+
       window.setTimeout(() => {
+        this._sessions.setSessionStatus(SESSION_STATES.GUEST_READY);
         this.close();
         this._confirm.open({
-          badge: 'Multiplayer Phase Pending',
-          title: 'Room Creation Ready for Next Phase',
-          message: `Settings validated for "${nameCheck.normalized}" (${getVisibility()} Malaysian Big Two room, 4 players). Real server-backed room creation and room codes will be enabled in the multiplayer room phase.`,
+          badge: 'Phase 4 Pending',
+          title: 'Guest Session Ready — Rooms Unlock in Phase 4',
+          message: `Temporary guest name "${session.playerName}" is saved to your anonymous session (${getVisibility()} Malaysian Big Two, 4 players). Server-validated room creation and room codes will be implemented in Phase 4.`,
           confirmLabel: 'Understood',
         });
-      }, 150);
+      }, 180);
     });
 
     document.addEventListener('keydown', this._onKeyDown);

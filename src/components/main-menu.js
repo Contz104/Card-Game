@@ -1,12 +1,13 @@
 /**
  * BIG TWO CLUB — Main Menu Component (main-menu.js)
- * Phase 2 Section 2: Logo, title, tagline, Create Room, Join Room, Game Modes, Settings, Help & Rules.
+ * Phase 3 Integration: Displays unobtrusive GuestSessionStatus bar alongside Main Menu actions.
  * Anonymous Guest System — zero login, registration, logout, or profile buttons.
  */
 
 import { escapeHtml } from '../utils/formatters.js';
+import { renderGuestSessionStatus } from './guest-session-status.js';
 
-export function renderMainMenu({ config, assetManager }) {
+export function renderMainMenu({ config, assetManager, session = null, storageAvailable = true }) {
   return `
     <section class="pixel-panel pixel-panel--gold menu-center page-enter" aria-label="BIG TWO CLUB Main Menu">
       <img
@@ -58,6 +59,10 @@ export function renderMainMenu({ config, assetManager }) {
           <span aria-hidden="true">?</span>
           <span>Help &amp; Rules</span>
         </button>
+      </div>
+
+      <div id="guest-session-status-slot" style="width: 100%;">
+        ${renderGuestSessionStatus({ session, storageAvailable })}
       </div>
 
       <div class="btc-row" style="justify-content: center; gap: 10px;" aria-hidden="true">

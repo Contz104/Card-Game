@@ -1,4 +1,4 @@
-# BIG TWO CLUB — Firebase Realtime Database Schema
+# BIG TWO CLUB — Firebase Realtime Database Schema (Phase 3)
 
 Reference: `database.rules.json` (deny-by-default).
 
@@ -7,11 +7,12 @@ Reference: `database.rules.json` (deny-by-default).
 ```text
 sessions/
   {sessionId}/
-    playerName          # Temporary guest name entered when creating/joining a room
+    playerName          # Temporary guest name (2–16 chars, sanitized)
     createdAt           # Epoch timestamp (ms)
     lastActiveAt        # Epoch timestamp (ms)
     currentRoom         # Active roomId or null
     connectionStatus    # "online" | "reconnecting" | "offline"
+    sessionStatus       # "INITIALIZING" | "GUEST_READY" | "ENTERING_ROOM" | "IN_ROOM" | "RECONNECTING" | "EXPIRED"
 
 rooms/
   {roomId}/

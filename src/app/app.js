@@ -1,7 +1,7 @@
 /**
  * BIG TWO CLUB — Application Orchestrator (app.js)
- * Phase 2 UI integrated cleanly onto Phase 1 Anonymous Guest Foundation.
- * Zero Firebase Auth, zero login/registration, zero player profile/accounts.
+ * Phase 3 Integration: Complete Anonymous Guest System + Player Name Manager
+ * wired into Phase 1 Core + Phase 2 UI (NO Firebase Auth, NO Login, NO Profile).
  */
 
 import { ConfigManager } from '../config/config-manager.js';
@@ -11,7 +11,9 @@ import { ErrorHandler } from '../core/error-handler.js';
 import { Logger } from '../core/logger.js';
 import { FirebaseAppService, FIREBASE_STATUS } from '../services/firebase/firebase-app.js';
 import { FirebaseDatabaseService } from '../services/firebase/firebase-database.js';
-import { SessionManager } from '../services/session/session-manager.js';
+import { SESSION_EVENTS, SessionManager } from '../services/session/session-manager.js';
+import { PlayerNameManager } from '../services/session/player-name-manager.js';
+import { FirebaseSessionSyncService } from '../services/session/firebase-session-sync.js';
 import { SettingsManager } from '../services/settings/settings-manager.js';
 import { RoomServiceBoundary } from '../services/room/room-service-boundary.js';
 import { GameModeRegistry } from '../game-modes/registry/game-mode-registry.js';
@@ -23,6 +25,9 @@ import { ConfirmationModal } from '../components/confirmation-modal.js';
 import { CreateRoomModal } from '../components/create-room-modal.js';
 import { JoinRoomModal } from '../components/join-room-modal.js';
 import { SettingsModal } from '../components/settings-modal.js';
+import { SessionExpiredNotification } from '../components/session-expired-notification.js';
+import { createSessionErrorMessage } from '../components/session-error-message.js';
+import { renderGuestSessionStatus } from '../components/guest-session-status.js';
 import { renderHeaderMarkup, renderMobileNavMarkup, syncActiveNav } from '../components/responsive-navigation.js';
 import { renderMainMenu } from '../components/main-menu.js';
 import { renderGameModesPage } from '../pages/game-modes-page.js';
@@ -54,6 +59,11 @@ export class BigTwoClubApp {
       eventBus: this.eventBus,
       logger: this.logger.child('session'),
     });
+    this.playerNameManager = new PlayerNameManager({
+      sessionManager: this.sessionManager,
+      eventBus: this.eventBus,
+      logger: this.logger.child('player-name'),
+    });
 
     this.firebaseApp = new FirebaseAppService({
       logger: this.logger.child('firebase'),
@@ -63,6 +73,10 @@ export class BigTwoClubApp {
     this.databaseService = new FirebaseDatabaseService({
       firebaseAppService: this.firebaseApp,
       logger: this.logger.child('rtdb'),
+    });
+    this.sessionSync = new FirebaseSessionSyncService({
+      databaseService: this.databaseService,
+      logger: this.logger.child('session-sync'),
     });
     this.roomService = new RoomServiceBoundary({
       databaseService: this.databaseService,
@@ -78,14 +92,24 @@ export class BigTwoClubApp {
 
     this.loadingScreen = new LoadingScreen({ totalSteps: 5, assetManager: this.assetManager });
     this.confirmationModal = new ConfirmationModal();
+    this.sessionExpiredNotification = new SessionExpiredNotification({
+      eventBus: this.eventBus,
+      sessionManager: this.sessionManager,
+      notifications: this.notifications,
+    });
+
     this.createRoomModal = new CreateRoomModal({
       sessionManager: this.sessionManager,
+      playerNameManager: this.playerNameManager,
+      sessionSync: this.sessionSync,
       gameModeRegistry: this.gameModeRegistry,
       notifications: this.notifications,
       confirmationModal: this.confirmationModal,
     });
     this.joinRoomModal = new JoinRoomModal({
       sessionManager: this.sessionManager,
+      playerNameManager: this.playerNameManager,
+      sessionSync: this.sessionSync,
       notifications: this.notifications,
       confirmationModal: this.confirmationModal,
     });
@@ -109,6 +133,7 @@ export class BigTwoClubApp {
       sessionManager: this.sessionManager,
       eventBus: this.eventBus,
       errorHandler: this.errorHandler,
+      notifications: this.notifications,
       logger: this.logger,
     });
 
@@ -177,10 +202,8 @@ export class BigTwoClubApp {
     await this.assetManager.preloadAll();
     this.loadingScreen.setProgress(4, 'Loaded pixel-art assets...');
 
-    // Step 5: Mount responsive shell, modals, and initial route
-    this.eventBus.subscribe('error:reported', ({ userMessage }) => {
-      this.notifications.error(userMessage);
-    });
+    // Step 5: Mount shell, session listeners, modals, and initial route
+    this._wireSessionEvents();
 
     const finalStatus = fb.status === FIREBASE_STATUS.INITIALIZED ? 'ready_firebase' : 'ready_local_foundation';
     this.stateManager.update({ appStatus: finalStatus }, { source: 'startup:complete' });
@@ -194,6 +217,21 @@ export class BigTwoClubApp {
       this.settingsModal.attach(modalRootEl);
       this.lifecycle.attach();
       this._renderShell(rootEl);
+
+      const bannerRoot = rootEl.querySelector('#session-banner-root');
+      this.sessionExpiredNotification.attach(bannerRoot);
+      this.sessionExpiredNotification.init();
+
+      // Surface graceful storage warning if browser storage is blocked/unavailable
+      if (!this.sessionManager.isStorageAvailable() && bannerRoot) {
+        bannerRoot.appendChild(
+          createSessionErrorMessage({
+            title: 'Temporary Memory Session',
+            message: 'Browser storage is restricted. Your guest session works now, but refreshing the page will start a new session.',
+          })
+        );
+      }
+
       this._bindDelegatedEvents();
 
       const initialRoute = typeof window !== 'undefined' ? this.resolveRoute(window.location.hash) : 'home';
@@ -210,6 +248,36 @@ export class BigTwoClubApp {
       session: sessionInit.session,
       sessionRestored: sessionInit.restored,
     };
+  }
+
+  _wireSessionEvents() {
+    this.eventBus.subscribe('error:reported', ({ userMessage }) => {
+      this.notifications.error(userMessage);
+    });
+
+    const syncSessionToUi = () => {
+      const current = this.sessionManager.getSession();
+      this.stateManager.update({ session: current }, { source: 'session:event' });
+      const slot = this._rootEl?.querySelector('#guest-session-status-slot');
+      if (slot) {
+        slot.innerHTML = renderGuestSessionStatus({
+          session: current,
+          storageAvailable: this.sessionManager.isStorageAvailable(),
+        });
+      }
+    };
+
+    for (const evt of [
+      SESSION_EVENTS.SESSION_CREATED,
+      SESSION_EVENTS.SESSION_RESTORED,
+      SESSION_EVENTS.PLAYER_NAME_UPDATED,
+      SESSION_EVENTS.SESSION_RECONNECTING,
+      SESSION_EVENTS.SESSION_EXPIRED,
+      SESSION_EVENTS.SESSION_CLEARED,
+      'session:connection',
+    ]) {
+      this.eventBus.subscribe(evt, syncSessionToUi);
+    }
   }
 
   _bindDelegatedEvents() {
@@ -243,7 +311,10 @@ export class BigTwoClubApp {
     rootEl.innerHTML = `
       <div class="app-shell">
         ${renderHeaderMarkup({ config: this.config, firebaseReady, assetManager: this.assetManager })}
-        <main id="app-main" class="app-main" tabindex="-1" aria-live="polite"></main>
+        <main id="app-main" class="app-main" tabindex="-1" aria-live="polite">
+          <div id="session-banner-root" class="btc-stack" style="margin-bottom: var(--space-4);"></div>
+          <div id="route-view-root"></div>
+        </main>
         <footer class="site-footer" role="contentinfo">
           <div class="site-footer__inner">
             <span>${escapeHtml(this.config.projectName)} · Starless Studio</span>
@@ -257,19 +328,24 @@ export class BigTwoClubApp {
 
   _renderRoute(route) {
     if (!this._rootEl) return;
-    const mainEl = this._rootEl.querySelector('#app-main');
-    if (!mainEl) return;
-    mainEl.innerHTML = '';
+    const viewRoot = this._rootEl.querySelector('#route-view-root');
+    if (!viewRoot) return;
+    viewRoot.innerHTML = '';
 
     if (route === 'game-modes') {
-      mainEl.innerHTML = renderGameModesPage({
+      viewRoot.innerHTML = renderGameModesPage({
         gameModeRegistry: this.gameModeRegistry,
         assetManager: this.assetManager,
       });
     } else if (route === 'help') {
-      mainEl.appendChild(renderHelpRulesPage({ assetManager: this.assetManager }));
+      viewRoot.appendChild(renderHelpRulesPage({ assetManager: this.assetManager }));
     } else {
-      mainEl.innerHTML = renderMainMenu({ config: this.config, assetManager: this.assetManager });
+      viewRoot.innerHTML = renderMainMenu({
+        config: this.config,
+        assetManager: this.assetManager,
+        session: this.sessionManager.getSession(),
+        storageAvailable: this.sessionManager.isStorageAvailable(),
+      });
     }
   }
 }

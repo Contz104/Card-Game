@@ -1,15 +1,27 @@
 /**
  * BIG TWO CLUB — Join Room Modal Component (join-room-modal.js)
- * Phase 2 Section 4: Reuses PlayerNameInput + validates Room Code; never fakes joining a room.
+ * Phase 3 Integration: Shares PlayerNameManager + PlayerNameInput with CreateRoomModal
+ * so temporary player names persist smoothly across navigation without creating accounts.
  */
 
 import { createPlayerNameInput } from './player-name-input.js';
+import { renderSessionLoadingIndicator } from './session-loading-indicator.js';
 import { validateRoomCode } from '../utils/validators.js';
+import { SESSION_STATES } from '../services/session/session-manager.js';
 
 export class JoinRoomModal {
-  constructor({ rootEl = null, sessionManager, notifications, confirmationModal } = {}) {
+  constructor({
+    rootEl = null,
+    sessionManager,
+    playerNameManager,
+    sessionSync = null,
+    notifications,
+    confirmationModal,
+  } = {}) {
     this._rootEl = rootEl;
     this._sessions = sessionManager;
+    this._playerNames = playerNameManager;
+    this._sessionSync = sessionSync;
     this._notifications = notifications;
     this._confirm = confirmationModal;
     this._prevFocus = null;
@@ -32,7 +44,6 @@ export class JoinRoomModal {
 
     this._prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this._isOpen = true;
-    const currentName = this._sessions.getSession()?.playerName || '';
 
     this._rootEl.innerHTML = `
       <div class="modal-backdrop" data-modal-backdrop="true">
@@ -67,6 +78,8 @@ export class JoinRoomModal {
               <span id="jr-code-error" class="btc-field__error" role="alert" hidden></span>
             </div>
 
+            <div id="jr-loading-slot" hidden></div>
+
             <div class="modal-card__footer">
               <button type="button" class="pixel-btn pixel-btn--ghost" data-modal-close="true">Cancel</button>
               <button type="submit" id="jr-submit-btn" class="pixel-btn pixel-btn--gold">Join Room</button>
@@ -76,11 +89,16 @@ export class JoinRoomModal {
       </div>
     `;
 
-    const nameField = createPlayerNameInput({ idPrefix: 'jr-player-name', initialValue: currentName, showPreview: true });
+    const nameField = createPlayerNameInput({
+      idPrefix: 'jr-player-name',
+      playerNameManager: this._playerNames,
+      showPreview: true,
+    });
     this._rootEl.querySelector('#jr-name-slot').appendChild(nameField.element);
 
     const codeInput = this._rootEl.querySelector('#jr-code-input');
     const codeError = this._rootEl.querySelector('#jr-code-error');
+    const loadingSlot = this._rootEl.querySelector('#jr-loading-slot');
     const submitBtn = this._rootEl.querySelector('#jr-submit-btn');
 
     codeInput.addEventListener('input', () => {
@@ -120,19 +138,26 @@ export class JoinRoomModal {
       codeInput.value = codeCheck.normalized;
       codeError.hidden = true;
       codeInput.classList.remove('btc-input--invalid');
-      this._sessions.updatePlayerName(nameCheck.normalized);
 
+      const { session } = this._playerNames.applyPlayerName(nameCheck.normalized);
+      this._sessions.setSessionStatus(SESSION_STATES.ENTERING_ROOM);
+      this._sessionSync?.prepareSyncEnvelope(this._sessions.getSession());
+
+      nameField.setLoading(true);
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Checking...';
+      loadingSlot.hidden = false;
+      loadingSlot.innerHTML = renderSessionLoadingIndicator({ message: 'Validating guest entry...' });
+
       window.setTimeout(() => {
+        this._sessions.setSessionStatus(SESSION_STATES.GUEST_READY);
         this.close();
         this._confirm.open({
-          badge: 'Multiplayer Phase Pending',
-          title: 'Online Room Lookup Coming Soon',
-          message: `Guest name "${nameCheck.normalized}" and code "${codeCheck.normalized}" passed validation. Live multiplayer room lookup and joining are not implemented in Phase 2.`,
+          badge: 'Phase 4 Pending',
+          title: 'Guest Session Ready — Room Joining Unlocks in Phase 4',
+          message: `Temporary guest name "${session.playerName}" and code "${codeCheck.normalized}" passed validation. Server-validated room lookup and joining will be implemented in Phase 4.`,
           confirmLabel: 'Understood',
         });
-      }, 150);
+      }, 180);
     });
 
     document.addEventListener('keydown', this._onKeyDown);

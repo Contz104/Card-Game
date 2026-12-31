@@ -5,7 +5,25 @@
     "sessions": {
       "$sessionId": {
         ".read": false,
-        ".write": false
+        ".write": false,
+        "playerName": {
+          ".validate": "newData.isString() && newData.val().length <= 16"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "lastActiveAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "currentRoom": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "connectionStatus": {
+          ".validate": "newData.isString() && (newData.val() == 'online' || newData.val() == 'reconnecting' || newData.val() == 'offline')"
+        },
+        "sessionStatus": {
+          ".validate": "newData.isString() && (newData.val() == 'INITIALIZING' || newData.val() == 'GUEST_READY' || newData.val() == 'ENTERING_ROOM' || newData.val() == 'IN_ROOM' || newData.val() == 'RECONNECTING' || newData.val() == 'EXPIRED')"
+        }
       }
     },
     "rooms": {

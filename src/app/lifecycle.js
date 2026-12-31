@@ -1,6 +1,7 @@
 /**
  * BIG TWO CLUB — Application Lifecycle Manager (lifecycle.js)
- * Wires browser resize, network online/offline status into SessionManager, and error hooks.
+ * Phase 3: Detects browser online/offline transitions, updates guest session status,
+ * and triggers reconnection state cleanly when returning online.
  */
 
 import { detectDeviceProfile } from '../utils/device-detection.js';
@@ -8,11 +9,12 @@ import { CONNECTION_STATUS } from '../services/session/session-manager.js';
 import { ERROR_CATEGORIES } from '../core/error-handler.js';
 
 export class LifecycleManager {
-  constructor({ stateManager, sessionManager, eventBus, errorHandler, logger } = {}) {
+  constructor({ stateManager, sessionManager, eventBus, errorHandler, notifications = null, logger } = {}) {
     this._state = stateManager;
     this._sessions = sessionManager;
     this._eventBus = eventBus;
     this._errorHandler = errorHandler;
+    this._notifications = notifications;
     this._logger = logger;
     this._cleanups = [];
   }
@@ -27,14 +29,22 @@ export class LifecycleManager {
     };
 
     const onOnline = () => {
-      const updated = this._sessions.setConnectionStatus(CONNECTION_STATUS.ONLINE);
-      this._state.update({ session: updated }, { source: 'lifecycle:online' });
+      const current = this._sessions.getSession();
+      if (current?.currentRoom) {
+        this._sessions.prepareReconnection();
+        this._notifications?.info('Connection restored — preparing room reconnection.');
+      } else {
+        const updated = this._sessions.setConnectionStatus(CONNECTION_STATUS.ONLINE);
+        this._state.update({ session: updated }, { source: 'lifecycle:online' });
+        this._notifications?.success('Back online.');
+      }
       this._eventBus.emit('network:online');
     };
 
     const onOffline = () => {
       const updated = this._sessions.setConnectionStatus(CONNECTION_STATUS.OFFLINE);
       this._state.update({ session: updated }, { source: 'lifecycle:offline' });
+      this._notifications?.warning('Network disconnected. Your guest session is preserved locally.');
       this._eventBus.emit('network:offline');
     };
 

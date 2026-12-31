@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Local secrets & Firebase credentials
+.env
+.env.local
+config/firebase-local.js
+backend/**/*serviceAccount*.json
+backend/**/*.env
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

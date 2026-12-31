@@ -1,0 +1,15 @@
+{
+  "name": "big-two-club",
+  "version": "0.1.0",
+  "description": "BIG TWO CLUB — Online Multiplayer Malaysian Big Two (Dai Di) Card Game by Starless Studio",
+  "author": "CONTZ104 (Starless Studio)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

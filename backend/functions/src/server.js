@@ -152,6 +152,14 @@ export function createRoomHttpHandler(roomBackend = new RoomManagerBackend()) {
           sendJson(res, 200, roomBackend.startGame(body));
           return;
         }
+        if (pathname === '/api/rooms/ai/add') {
+          sendJson(res, 200, roomBackend.addAIPlayer(body));
+          return;
+        }
+        if (pathname === '/api/rooms/ai/remove') {
+          sendJson(res, 200, roomBackend.removeAIPlayer(body));
+          return;
+        }
       }
 
       sendJson(res, 404, { error: { code: 'NOT_FOUND', message: 'Endpoint not found.' } });

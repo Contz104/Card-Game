@@ -1,13 +1,13 @@
 /**
- * BIG TWO CLUB — Trusted Backend Entry Point (Phase 4)
- * Exports the authoritative RoomManagerBackend, HTTP/SSE handler (Cloud Functions or Node.js host),
- * and private-hands isolation boundaries.
+ * BIG TWO CLUB — Trusted Backend Entry Point (Phase 5)
+ * Exports RoomManagerBackend, HTTP/SSE server, AuthoritativeGameService, and security boundaries.
  */
 
 import { createRoomHandler } from './rooms/room-handler.js';
 import { createPrivateHandsHandler } from './matches/private-hands-handler.js';
 import { RoomManagerBackend, ROOM_STATUS, LOBBY_EVENTS, BackendRoomError } from './rooms/room-manager-backend.js';
 import { createRoomHttpHandler, startRoomServer } from './server.js';
+import { AuthoritativeGameService, AuthoritativeGameError } from './game-engine/game-service.js';
 
 export const backendService = Object.freeze({
   identityModel: 'anonymous-guest',
@@ -22,4 +22,6 @@ export {
   BackendRoomError,
   createRoomHttpHandler,
   startRoomServer,
+  AuthoritativeGameService,
+  AuthoritativeGameError,
 };

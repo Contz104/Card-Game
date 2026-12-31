@@ -19,6 +19,10 @@ import {
   sanitizeGuestPlayerName,
   validateIncomingSessionRequest,
 } from '../shared/session-validator.js';
+import { AIPlayer } from '../../../../src/game-modes/big-two/ai/ai-player.js';
+import { AIPersonalityManager } from '../../../../src/game-modes/big-two/ai/ai-personality-manager.js';
+
+const aiPersonalityMgr = new AIPersonalityManager();
 
 export const ROOM_STATUS = Object.freeze({
   WAITING: 'waiting',
@@ -123,6 +127,9 @@ export class RoomManagerBackend {
             connectionStatus: p.connectionStatus,
             joinedAt: p.joinedAt,
             disconnectedAt: p.disconnectedAt ?? null,
+            isAI: Boolean(p.isAI),
+            aiDifficulty: p.aiDifficulty ?? null,
+            aiPersonality: p.aiPersonality ?? null,
           }
         : null;
     }
@@ -183,7 +190,7 @@ export class RoomManagerBackend {
   _findEarliestConnectedPlayer(room, excludeSessionId = null) {
     const eligible = [1, 2, 3, 4]
       .map((seat) => room.players[seat])
-      .filter((p) => p && p.connectionStatus === 'online' && p.sessionId !== excludeSessionId)
+      .filter((p) => p && !p.isAI && p.connectionStatus === 'online' && p.sessionId !== excludeSessionId)
       .sort((a, b) => a.joinedAt - b.joinedAt);
     return eligible[0] || null;
   }
@@ -760,6 +767,89 @@ export class RoomManagerBackend {
 
     this._emitRoomUpdate(room, LOBBY_EVENTS.GAME_STARTING, 'Match transitioned to In Game.', {
       startedAt: now,
+    });
+
+    return { room: this._toPublicRoom(room) };
+  }
+
+  /**
+   * 10. ADD / REMOVE AI PLAYER SEATS (Phase 5 Section 7: Up to 3 AI seats, host-only)
+   */
+  addAIPlayer({ roomId, sessionId, sessionToken, difficulty = 'NORMAL', personality = null } = {}) {
+    const { room } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
+    try {
+      assertRoomHost(room, sessionId);
+    } catch {
+      throw new BackendRoomError('UNAUTHORIZED_HOST', 'Only the room host can add AI players.', 403);
+    }
+
+    if (room.status !== ROOM_STATUS.WAITING) {
+      throw new BackendRoomError('INVALID_ROOM_STATE', 'AI players can only be added while waiting.', 409);
+    }
+
+    const currentAIs = [1, 2, 3, 4].map((s) => room.players[s]).filter((p) => p?.isAI);
+    if (currentAIs.length >= 3) {
+      throw new BackendRoomError('MAX_AI_REACHED', 'At most 3 AI players can occupy a 4-seat room.', 409);
+    }
+
+    const emptySeat = this._findFirstEmptySeat(room);
+    if (emptySeat === null) {
+      throw new BackendRoomError('ROOM_FULL', 'Room is already full (4/4 players).', 409);
+    }
+
+    const usedPersonalities = currentAIs.map((p) => p.aiPersonality).filter(Boolean);
+    const chosenPersona = personality
+      ? aiPersonalityMgr.getPersonality(personality).name
+      : aiPersonalityMgr.pickDistinct(1, usedPersonalities)[0]?.name || 'Shadow';
+
+    const ai = new AIPlayer({ seatNumber: emptySeat, difficulty, personality: chosenPersona });
+    const now = this._now();
+
+    room.players[emptySeat] = {
+      sessionId: ai.sessionId,
+      playerName: ai.playerName,
+      seatNumber: emptySeat,
+      ready: true,
+      connectionStatus: 'online',
+      joinedAt: now,
+      disconnectedAt: null,
+      isAI: true,
+      aiDifficulty: ai.aiDifficulty,
+      aiPersonality: ai.aiPersonality,
+    };
+
+    this._recomputePlayerCount(room);
+    this._store.saveRoom(room);
+    this._emitRoomUpdate(
+      room,
+      LOBBY_EVENTS.PLAYER_JOINED,
+      `${ai.playerName} [${ai.aiDifficulty}] took Seat ${emptySeat}.`,
+      { seatNumber: emptySeat, isAI: true }
+    );
+
+    return { room: this._toPublicRoom(room), seatNumber: emptySeat };
+  }
+
+  removeAIPlayer({ roomId, sessionId, sessionToken, seatNumber } = {}) {
+    const { room } = this._requireValidRoomAndToken(roomId, sessionId, sessionToken);
+    try {
+      assertRoomHost(room, sessionId);
+    } catch {
+      throw new BackendRoomError('UNAUTHORIZED_HOST', 'Only the room host can remove AI players.', 403);
+    }
+
+    const seat = Number(seatNumber);
+    const target = room.players[seat];
+    if (!target || !target.isAI) {
+      throw new BackendRoomError('NOT_AI_SEAT', 'Selected seat does not contain an AI player.', 400);
+    }
+
+    room.players[seat] = null;
+    this._recomputePlayerCount(room);
+    this._store.saveRoom(room);
+    this._emitRoomUpdate(room, LOBBY_EVENTS.PLAYER_LEFT, `${target.playerName} was removed from Seat ${seat}.`, {
+      seatNumber: seat,
+      isAI: true,
     });
 
     return { room: this._toPublicRoom(room) };

@@ -1,0 +1,187 @@
+/* ==========================================================================
+   BIG TWO CLUB — 2D Pixel-Art Playing Card System (cards.css)
+   Phase 5 Sections 1 & 13: Readable on desktop (1920px) down to 360px mobile
+   ========================================================================== */
+
+.pcard {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  width: 74px;
+  height: 106px;
+  border: 3px solid var(--btc-black);
+  background-color: var(--btc-white);
+  box-shadow: 0 4px 0 var(--btc-black);
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.pcard--sm {
+  width: 58px;
+  height: 84px;
+}
+
+.pcard--lg {
+  width: 88px;
+  height: 126px;
+}
+
+button.pcard:hover:not(:disabled) {
+  transform: translateY(-8px);
+  border-color: var(--btc-purple-bright);
+  z-index: 4;
+}
+
+.pcard.is-selected {
+  transform: translateY(-14px);
+  border-color: var(--btc-gold);
+  box-shadow: 0 0 0 2px var(--btc-purple), 0 8px 0 var(--btc-black);
+  z-index: 6;
+}
+
+.pcard.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pcard__face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--btc-white);
+  border: 2px solid #D8D1C2;
+}
+
+.pcard__face--crown {
+  background-color: #FFF7DF;
+  border-color: var(--btc-gold);
+}
+
+.pcard__corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1;
+}
+
+.pcard__corner--tl {
+  top: 4px;
+  left: 4px;
+}
+
+.pcard__corner--br {
+  bottom: 4px;
+  right: 4px;
+  transform: rotate(180deg);
+}
+
+.pcard__rank {
+  font-family: var(--font-pixel-ui);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.pcard--sm .pcard__rank {
+  font-size: 0.72rem;
+}
+
+.pcard__rank--red {
+  color: #C93030;
+}
+
+.pcard__rank--black {
+  color: #14111A;
+}
+
+.pcard__center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pcard__back {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--btc-purple-dark);
+  border: 2px solid var(--btc-gold);
+  overflow: hidden;
+}
+
+.pcard__back-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Responsive Horizontal Card Hand */
+.card-hand-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.card-hand__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.card-hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px var(--space-2) var(--space-2);
+  background-color: rgba(11, 11, 11, 0.72);
+  border: 2px solid var(--btc-border);
+}
+
+.card-collection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: var(--space-3);
+  background-color: var(--btc-black);
+  border: 2px solid var(--btc-border);
+}
+
+.ai-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background-color: var(--btc-black);
+  border: 1px solid var(--btc-purple);
+}
+
+@media (max-width: 480px) {
+  .pcard {
+    width: 60px;
+    height: 88px;
+  }
+
+  .pcard__rank {
+    font-size: 0.72rem;
+  }
+
+  .card-hand {
+    gap: 4px;
+    padding: 16px 6px 6px;
+  }
+}
